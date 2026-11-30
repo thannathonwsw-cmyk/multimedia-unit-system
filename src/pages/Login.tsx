@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import { DB, Row, uid, nowISO, defaultPortal, STAFF_COLORS } from "../types";
 import { hashPassword, verifyPassword } from "../lib/auth";
 import { bridgeEnabled } from "../lib/bridge";
@@ -64,6 +64,11 @@ export default function Login({ db, update, onLoggedIn, onLoginFail }: Props) {
   const [lightbox, setLightbox] = useState<any | null>(null);
   const [pubCur, setPubCur] = useState(() => { const d = new Date(); return { y: d.getFullYear(), m: d.getMonth() }; });
 
+  const reqRef = useRef<HTMLDivElement | null>(null);
+  const borrowRef = useRef<HTMLDivElement | null>(null);
+  const trackRef = useRef<HTMLDivElement | null>(null);
+  const inqRef = useRef<HTMLDivElement | null>(null);
+
   useEffect(() => {
     const px = `${Math.round(15 * pScale * 10) / 10}px`;
     document.documentElement.style.fontSize = px;
@@ -77,6 +82,20 @@ export default function Login({ db, update, onLoggedIn, onLoginFail }: Props) {
     const t = setInterval(() => setSlideIdx(i => (i + 1) % slides.length), 6000);
     return () => clearInterval(t);
   }, [slides.length]);
+
+  // เลื่อนหน้าจอไปยังフローที่เปิดอยู่ทันที (ฟอร์ม → ผลลัพธ์ → ใบสำเร็จ)
+  useEffect(() => {
+    const target =
+      (inqOpen || inqDone) ? inqRef.current :
+      (trackOpen || trackResults !== null) ? trackRef.current :
+      (borrowOpen || bwDone) ? borrowRef.current :
+      (reqOpen || reqDone) ? reqRef.current : null;
+    if (!target) return;
+    const t = window.setTimeout(() => {
+      target.scrollIntoView({ behavior: "smooth", block: "start" });
+    }, 90);
+    return () => window.clearTimeout(t);
+  }, [reqOpen, reqDone, borrowOpen, bwDone, trackOpen, trackResults, inqOpen, inqDone]);
 
   const staffNames = useMemo(() => db.staff.map(s => `${s.firstName} ${s.lastName}`), [db.staff]);
   const colorOf = (name?: string) => {
@@ -327,9 +346,9 @@ export default function Login({ db, update, onLoggedIn, onLoginFail }: Props) {
           </h1>
           <p className="hero-motto">{cfg.motto}</p>
           <div className="hero-cta">
-            <button className="btn primary portal-big" onClick={() => { setReqOpen(true); setReqDone(null); setBorrowOpen(false); setTrackOpen(false); }}>📝 ส่งคำขอใช้บริการ</button>
-            <button className="btn portal-big" onClick={() => { setBorrowOpen(true); setBwDone(null); setPickId(""); setReqOpen(false); setTrackOpen(false); }}>🎒 ยืมอุปกรณ์หน่วย</button>
-            <button className="btn portal-big" onClick={() => { setTrackOpen(true); setTrackResults(null); setReqOpen(false); setBorrowOpen(false); }}>🔍 ติดตามสถานะงาน</button>
+            <button className="btn primary portal-big" onClick={() => { setReqOpen(true); setReqDone(null); setBorrowOpen(false); setTrackOpen(false); setTrackResults(null); setInqOpen(false); setInqDone(false); }}>📝 ส่งคำขอใช้บริการ</button>
+            <button className="btn portal-big" onClick={() => { setBorrowOpen(true); setBwDone(null); setPickId(""); setReqOpen(false); setReqDone(null); setTrackOpen(false); setTrackResults(null); setInqOpen(false); setInqDone(false); }}>🎒 ยืมอุปกรณ์หน่วย</button>
+            <button className="btn portal-big" onClick={() => { setTrackOpen(true); setTrackResults(null); setReqOpen(false); setReqDone(null); setBorrowOpen(false); setBwDone(null); setInqOpen(false); setInqDone(false); }}>🔍 ติดตามสถานะงาน</button>
           </div>
         </div>
         <div className="hero-right">
@@ -464,164 +483,176 @@ export default function Login({ db, update, onLoggedIn, onLoginFail }: Props) {
         </div>
       </section>
 
-      {reqOpen && !reqDone && (
-        <section className="card portal-form">
-          <h3>📝 ใบขอรับบริการ</h3>
-          <p className="muted">งานสื่อสารองค์กร คณะทันตแพทยศาสตร์ (ขอล่วงหน้า 3 วันทำการ) • ช่องที่มี * จำเป็นต้องกรอก</p>
-          <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 10 }}>
-            <label className="muted">ชื่อผู้รับบริการ *<input value={rq.requesterName} onChange={e => setRq({ ...rq, requesterName: e.target.value })} /></label>
-            <label className="muted">หน่วยงาน *<input value={rq.requesterDept} onChange={e => setRq({ ...rq, requesterDept: e.target.value })} /></label>
-            <label className="muted" style={{ gridColumn: "1 / -1" }}>เบอร์โทรศัพท์หน่วยงานผู้ขอบริการ *<input value={rq.phone} onChange={e => setRq({ ...rq, phone: e.target.value })} /></label>
-          </div>
-          <SelectBars title="รูปแบบการขอรับบริการ: งานสื่อมัลติมีเดีย (เลือกได้มากกว่า 1)" addLabel="+ เพิ่มบริการที่ขอรับ" values={mmSel} set={setMmSel} options={cfg.mmServices} />
-          <SelectBars title="งานสื่อโสตทัศนูปกรณ์ (เลือกได้มากกว่า 1)" addLabel="+ เพิ่มบริการที่ขอรับ" values={avSel} set={setAvSel} options={cfg.avServices} />
-          <SelectBars title="ผู้รับผิดชอบงาน (สูงสุด 3 คน หรือไม่ระบุก็ได้)" hint="หากไม่ระบุ หัวหน้าหน่วยจะเป็นผู้แจกจ่ายงานให้เอง" addLabel="+ เพิ่มผู้รับผิดชอบ" values={asSel} set={setAsSel} options={db.staff.map(s => `${s.firstName} ${s.lastName}`)} max={3} />
-          <label className="muted" style={{ display: "grid", gap: 6, marginTop: 12 }}>ข้อมูลรายละเอียดของงาน *
-            <textarea rows={4} value={rq.detail} onChange={e => setRq({ ...rq, detail: e.target.value })} />
-          </label>
-          <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr 1fr", gap: 10, marginTop: 10 }}>
-            <label className="muted">วันที่ต้องการใช้บริการสื่อฯ / รับชิ้นงาน *<input type="date" value={rq.date} onChange={e => setRq({ ...rq, date: e.target.value })} /></label>
-            <label className="muted">เวลาเริ่มต้นที่ต้องการใช้บริการฯ *<input type="time" value={rq.timeFrom} onChange={e => setRq({ ...rq, timeFrom: e.target.value })} /></label>
-            <label className="muted">เวลาสิ้นสุดการขอใช้บริการโสตฯ<input type="time" value={rq.timeTo} onChange={e => setRq({ ...rq, timeTo: e.target.value })} /></label>
-          </div>
-          <div className="row" style={{ marginTop: 12 }}>
-            <button className="btn primary portal-big" onClick={submitPublicRequest}>ส่งคำขอ</button>
-            <button className="btn" onClick={() => setReqOpen(false)}>ยกเลิก</button>
-          </div>
-        </section>
-      )}
-
-      {reqDone && (
-        <section className="card" style={{ borderColor: "#30d158" }}>
-          <h3>✅ ส่งคำขอเรียบร้อย</h3>
-          <p>หมายเลขคำขอ: <strong>#{reqDone.id.slice(0, 4).toUpperCase()}</strong> • {reqDone.title}</p>
-          <p className="muted">หน่วยพัฒนาสื่อมัลติมีเดียได้รับคำขอของคุณแล้ว และจะติดต่อกลับตามเบอร์ที่ระบุไว้</p>
-          <div className="row">
-            <button className="btn" onClick={() => { setReqDone(null); setRq({ requesterName: "", requesterDept: "", phone: "", detail: "", date: "", timeFrom: "", timeTo: "" }); setMmSel([""]); setAvSel([""]); setAsSel([""]); }}>ส่งคำขออื่น</button>
-            <button className="btn link" onClick={() => setReqDone(null)}>กลับหน้าหลัก</button>
-          </div>
-        </section>
-      )}
-
-      {borrowOpen && !bwDone && (
-        <section className="card">
-          <h3>🎒 ยืมอุปกรณ์หน่วย</h3>
-          <p className="muted">เลือกอุปกรณ์ที่ "พร้อมให้ยืม" แล้วกรอกข้อมูลการยืม — คำขอจะเข้าคิวให้เจ้าหน้าที่ตรวจสภาพและยืนยัน</p>
-          <div className="row" style={{ gap: 8, flexWrap: "wrap" }}>
-            <button className={catF === "" ? "btn primary" : "btn"} onClick={() => setCatF("")}>ทั้งหมด</button>
-            {cats.map(c => <button key={c} className={catF === c ? "btn primary" : "btn"} onClick={() => setCatF(c)}>{c}</button>)}
-          </div>
-          <div className="portal-assets">
-            {shownAssets.map(a => (
-              <button key={a.id} className={"portal-asset" + (pickId === a.id ? " on" : "")} onClick={() => setPickId(a.id)}>
-                <strong>{a.name}</strong>
-                <span className="muted">{a.assetCode || "-"} • หมวด {a.category || "อื่น ๆ"}</span>
-                <span style={{ color: "#30d158", fontSize: ".85em" }}>● พร้อมให้ยืม</span>
-              </button>
-            ))}
-            {shownAssets.length === 0 && <p className="muted">ไม่มีอุปกรณ์พร้อมให้ยืมในหมวดนี้</p>}
-          </div>
-          {pickId && (
-            <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 10, marginTop: 10 }}>
-              <label className="muted">ชื่อ-นามสกุล ผู้ยืม *<input value={bw.borrower} onChange={e => setBw({ ...bw, borrower: e.target.value })} /></label>
-              <label className="muted">หน่วยงาน / องค์กร *<input value={bw.dept} onChange={e => setBw({ ...bw, dept: e.target.value })} /></label>
-              <label className="muted">โทรศัพท์ ติดต่อกลับ<input value={bw.contact} onChange={e => setBw({ ...bw, contact: e.target.value })} /></label>
-              <label className="muted">วันเวลายืม<input type="datetime-local" value={bw.borrowAt} onChange={e => setBw({ ...bw, borrowAt: e.target.value })} /></label>
-              <label className="muted">กำหนดคืน *<input type="datetime-local" value={bw.dueAt} onChange={e => setBw({ ...bw, dueAt: e.target.value })} /></label>
-            </div>
-          )}
-          <div className="row" style={{ marginTop: 10 }}>
-            <button className="btn primary" onClick={submitBorrow}>ยืนยันการยืม</button>
-            <button className="btn" onClick={() => setBorrowOpen(false)}>ยกเลิก</button>
-          </div>
-        </section>
-      )}
-
-      {bwDone && (
-        <section className="card" style={{ borderColor: "#30d158" }}>
-          <h3>✅ บันทึกการยืมเรียบร้อย</h3>
-          <p>{bwDone}</p>
-          <p className="muted">คำขอยืมถูกส่งเข้าระบบแล้ว — กรุณารอเจ้าหน้าที่ตรวจสอบสภาพอุปกรณ์และกดยืนยันการยืม จึงติดต่อรับอุปกรณ์ได้ที่หน่วยพัฒนาสื่อมัลติมีเดีย</p>
-          <div className="row">
-            <button className="btn" onClick={() => { setBwDone(null); setPickId(""); setBw({ borrower: "", dept: "", contact: "", borrowAt: nowLocal(), dueAt: "" }); }}>ยืมรายการอื่น</button>
-            <button className="btn link" onClick={() => setBwDone(null)}>กลับหน้าหลัก</button>
-          </div>
-        </section>
-      )}
-
-      {trackOpen && trackResults === null && (
-        <section className="card">
-          <h3>🔍 ติดตามสถานะงาน</h3>
-          <p className="muted">กรอกเพียงช่องใดช่องหนึ่งก็ได้ (ชื่อผู้รับบริการ / หน่วยงาน / เบอร์โทรศัพท์) เพื่อค้นหาคำขอของคุณ • แสดงสูงสุด 3 รายการล่าสุด</p>
-          <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr 1fr", gap: 10 }}>
-            <label className="muted">ชื่อผู้รับบริการ<input value={tk.name} onChange={e => setTk({ ...tk, name: e.target.value })} /></label>
-            <label className="muted">หน่วยงาน<input value={tk.dept} onChange={e => setTk({ ...tk, dept: e.target.value })} /></label>
-            <label className="muted">เบอร์โทรศัพท์<input value={tk.phone} onChange={e => setTk({ ...tk, phone: e.target.value })} /></label>
-          </div>
-          <div className="row" style={{ marginTop: 10 }}>
-            <button className="btn primary" onClick={doTrack}>ค้นหาคำขอ</button>
-            <button className="btn" onClick={() => setTrackOpen(false)}>ยกเลิก</button>
-          </div>
-        </section>
-      )}
-
-      {trackResults !== null && (
-        <section className="card">
-          <div className="row" style={{ justifyContent: "space-between", flexWrap: "wrap" }}>
-            <h3>🔍 ผลการติดตาม (พบ {trackTotal} รายการ • แสดง {trackResults.length} ล่าสุด)</h3>
-            <button className="btn" onClick={() => setTrackResults(null)}>← ค้นหาใหม่</button>
-          </div>
-          <div style={{ display: "grid", gap: 10, marginTop: 10 }}>
-            {trackResults.map(r => (
-              <div key={r.id} className="day-bar" style={{ borderLeftColor: STATUS_COLOR[r.status] ?? "#0a84ff" }}>
-                <div className="row" style={{ justifyContent: "space-between", flexWrap: "wrap" }}>
-                  <strong>#{String(r.id).slice(0, 4).toUpperCase()} • {r.title}</strong>
-                  <Badge>{r.status}</Badge>
-                </div>
-                <div className="muted" style={{ fontSize: ".85em" }}>
-                  รับเรื่อง: {fmtDateTime(r.receivedAt)} • กำหนด: {r.dueAt ? fmtDateTime(r.dueAt) : "-"}
-                </div>
-                <div className="muted" style={{ fontSize: ".85em" }}>
-                  ผู้รับผิดชอบ: {[r.assignee1, r.assignee2, r.assignee3].filter(Boolean).join(", ") || "หน่วยกำลังจัดสรร"}
-                </div>
+      {(reqOpen || reqDone) && (
+        <div ref={reqRef} style={{ display: "grid", gap: 16, scrollMarginTop: 14 }}>
+          {reqOpen && !reqDone && (
+            <section className="card portal-form">
+              <h3>📝 ใบขอรับบริการ</h3>
+              <p className="muted">งานสื่อสารองค์กร คณะทันตแพทยศาสตร์ (ขอล่วงหน้า 3 วันทำการ) • ช่องที่มี * จำเป็นต้องกรอก</p>
+              <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 10 }}>
+                <label className="muted">ชื่อผู้รับบริการ *<input value={rq.requesterName} onChange={e => setRq({ ...rq, requesterName: e.target.value })} /></label>
+                <label className="muted">หน่วยงาน *<input value={rq.requesterDept} onChange={e => setRq({ ...rq, requesterDept: e.target.value })} /></label>
+                <label className="muted" style={{ gridColumn: "1 / -1" }}>เบอร์โทรศัพท์หน่วยงานผู้ขอบริการ *<input value={rq.phone} onChange={e => setRq({ ...rq, phone: e.target.value })} /></label>
               </div>
-            ))}
-            {trackResults.length === 0 && <p className="muted">ไม่พบคำขอที่ตรงกับข้อมูล — หากเคยยื่นคำขอแล้ว กรุณาทิ้งข้อความสอบถามด้านล่าง</p>}
-          </div>
-          {(trackTotal > trackResults.length || trackResults.length === 0) && (
-            <div className="row" style={{ marginTop: 10 }}>
-              <button className="btn primary" onClick={() => { setInqOpen(true); setInqDone(false); }}>💬 ทิ้งข้อความสอบถามคำขอที่เก่ากว่า</button>
-            </div>
+              <SelectBars title="รูปแบบการขอรับบริการ: งานสื่อมัลติมีเดีย (เลือกได้มากกว่า 1)" addLabel="+ เพิ่มบริการที่ขอรับ" values={mmSel} set={setMmSel} options={cfg.mmServices} />
+              <SelectBars title="งานสื่อโสตทัศนูปกรณ์ (เลือกได้มากกว่า 1)" addLabel="+ เพิ่มบริการที่ขอรับ" values={avSel} set={setAvSel} options={cfg.avServices} />
+              <SelectBars title="ผู้รับผิดชอบงาน (สูงสุด 3 คน หรือไม่ระบุก็ได้)" hint="หากไม่ระบุ หัวหน้าหน่วยจะเป็นผู้แจกจ่ายงานให้เอง" addLabel="+ เพิ่มผู้รับผิดชอบ" values={asSel} set={setAsSel} options={db.staff.map(s => `${s.firstName} ${s.lastName}`)} max={3} />
+              <label className="muted" style={{ display: "grid", gap: 6, marginTop: 12 }}>ข้อมูลรายละเอียดของงาน *
+                <textarea rows={4} value={rq.detail} onChange={e => setRq({ ...rq, detail: e.target.value })} />
+              </label>
+              <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr 1fr", gap: 10, marginTop: 10 }}>
+                <label className="muted">วันที่ต้องการใช้บริการสื่อฯ / รับชิ้นงาน *<input type="date" value={rq.date} onChange={e => setRq({ ...rq, date: e.target.value })} /></label>
+                <label className="muted">เวลาเริ่มต้นที่ต้องการใช้บริการฯ *<input type="time" value={rq.timeFrom} onChange={e => setRq({ ...rq, timeFrom: e.target.value })} /></label>
+                <label className="muted">เวลาสิ้นสุดการขอใช้บริการโสตฯ<input type="time" value={rq.timeTo} onChange={e => setRq({ ...rq, timeTo: e.target.value })} /></label>
+              </div>
+              <div className="row" style={{ marginTop: 12 }}>
+                <button className="btn primary portal-big" onClick={submitPublicRequest}>ส่งคำขอ</button>
+                <button className="btn" onClick={() => setReqOpen(false)}>ยกเลิก</button>
+              </div>
+            </section>
           )}
-        </section>
+          {reqDone && (
+            <section className="card" style={{ borderColor: "#30d158" }}>
+              <h3>✅ ส่งคำขอเรียบร้อย</h3>
+              <p>หมายเลขคำขอ: <strong>#{reqDone.id.slice(0, 4).toUpperCase()}</strong> • {reqDone.title}</p>
+              <p className="muted">หน่วยพัฒนาสื่อมัลติมีเดียได้รับคำขอของคุณแล้ว และจะติดต่อกลับตามเบอร์ที่ระบุไว้</p>
+              <div className="row">
+                <button className="btn" onClick={() => { setReqDone(null); setRq({ requesterName: "", requesterDept: "", phone: "", detail: "", date: "", timeFrom: "", timeTo: "" }); setMmSel([""]); setAvSel([""]); setAsSel([""]); }}>ส่งคำขออื่น</button>
+                <button className="btn link" onClick={() => { setReqDone(null); setReqOpen(false); }}>กลับหน้าหลัก</button>
+              </div>
+            </section>
+          )}
+        </div>
       )}
 
-      {inqOpen && !inqDone && (
-        <section className="card">
-          <h3>💬 ข้อความสอบถาม</h3>
-          <label className="muted" style={{ display: "grid", gap: 6 }}>ชื่อ-นามสกุล (ถ้ามี)
-            <input value={inq.name} onChange={e => setInq({ ...inq, name: e.target.value })} />
-          </label>
-          <label className="muted" style={{ display: "grid", gap: 6, marginTop: 8 }}>เบอร์โทรติดต่อกลับ *
-            <input value={inq.phone} onChange={e => setInq({ ...inq, phone: e.target.value })} />
-          </label>
-          <label className="muted" style={{ display: "grid", gap: 6, marginTop: 8 }}>ข้อความ *
-            <textarea rows={3} value={inq.message} onChange={e => setInq({ ...inq, message: e.target.value })}
-              placeholder="เช่น ต้องการค้นหาคำขอเดือนที่ผ่านมา / สอบถามกำหนดส่งชิ้นงาน" />
-          </label>
-          <div className="row" style={{ marginTop: 10 }}>
-            <button className="btn primary" onClick={submitInquiry}>ส่งข้อความ</button>
-            <button className="btn" onClick={() => setInqOpen(false)}>ยกเลิก</button>
-          </div>
-        </section>
+      {(borrowOpen || bwDone) && (
+        <div ref={borrowRef} style={{ display: "grid", gap: 16, scrollMarginTop: 14 }}>
+          {borrowOpen && !bwDone && (
+            <section className="card">
+              <h3>🎒 ยืมอุปกรณ์หน่วย</h3>
+              <p className="muted">เลือกอุปกรณ์ที่ "พร้อมให้ยืม" แล้วกรอกข้อมูลการยืม — คำขอจะเข้าคิวให้เจ้าหน้าที่ตรวจสภาพและยืนยัน</p>
+              <div className="row" style={{ gap: 8, flexWrap: "wrap" }}>
+                <button className={catF === "" ? "btn primary" : "btn"} onClick={() => setCatF("")}>ทั้งหมด</button>
+                {cats.map(c => <button key={c} className={catF === c ? "btn primary" : "btn"} onClick={() => setCatF(c)}>{c}</button>)}
+              </div>
+              <div className="portal-assets">
+                {shownAssets.map(a => (
+                  <button key={a.id} className={"portal-asset" + (pickId === a.id ? " on" : "")} onClick={() => setPickId(a.id)}>
+                    <strong>{a.name}</strong>
+                    <span className="muted">{a.assetCode || "-"} • หมวด {a.category || "อื่น ๆ"}</span>
+                    <span style={{ color: "#30d158", fontSize: ".85em" }}>● พร้อมให้ยืม</span>
+                  </button>
+                ))}
+                {shownAssets.length === 0 && <p className="muted">ไม่มีอุปกรณ์พร้อมให้ยืมในหมวดนี้</p>}
+              </div>
+              {pickId && (
+                <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 10, marginTop: 10 }}>
+                  <label className="muted">ชื่อ-นามสกุล ผู้ยืม *<input value={bw.borrower} onChange={e => setBw({ ...bw, borrower: e.target.value })} /></label>
+                  <label className="muted">หน่วยงาน / องค์กร *<input value={bw.dept} onChange={e => setBw({ ...bw, dept: e.target.value })} /></label>
+                  <label className="muted">โทรศัพท์ ติดต่อกลับ<input value={bw.contact} onChange={e => setBw({ ...bw, contact: e.target.value })} /></label>
+                  <label className="muted">วันเวลายืม<input type="datetime-local" value={bw.borrowAt} onChange={e => setBw({ ...bw, borrowAt: e.target.value })} /></label>
+                  <label className="muted">กำหนดคืน *<input type="datetime-local" value={bw.dueAt} onChange={e => setBw({ ...bw, dueAt: e.target.value })} /></label>
+                </div>
+              )}
+              <div className="row" style={{ marginTop: 10 }}>
+                <button className="btn primary" onClick={submitBorrow}>ยืนยันการยืม</button>
+                <button className="btn" onClick={() => setBorrowOpen(false)}>ยกเลิก</button>
+              </div>
+            </section>
+          )}
+          {bwDone && (
+            <section className="card" style={{ borderColor: "#30d158" }}>
+              <h3>✅ บันทึกการยืมเรียบร้อย</h3>
+              <p>{bwDone}</p>
+              <p className="muted">คำขอยืมถูกส่งเข้าระบบแล้ว — กรุณารอเจ้าหน้าที่ตรวจสอบสภาพอุปกรณ์และกดยืนยันการยืม จึงติดต่อรับอุปกรณ์ได้ที่หน่วยพัฒนาสื่อมัลติมีเดีย</p>
+              <div className="row">
+                <button className="btn" onClick={() => { setBwDone(null); setPickId(""); setBw({ borrower: "", dept: "", contact: "", borrowAt: nowLocal(), dueAt: "" }); }}>ยืมรายการอื่น</button>
+                <button className="btn link" onClick={() => { setBwDone(null); setBorrowOpen(false); }}>กลับหน้าหลัก</button>
+              </div>
+            </section>
+          )}
+        </div>
       )}
 
-      {inqDone && (
-        <section className="card" style={{ borderColor: "#30d158" }}>
-          <h3>✅ รับข้อความแล้ว</h3>
-          <p className="muted">เจ้าหน้าที่จะตรวจสอบและติดต่อกลับตามเบอร์ที่ระบุไว้</p>
-          <button className="btn link" onClick={() => { setInqDone(false); setInqOpen(false); setTrackOpen(false); setTrackResults(null); }}>กลับหน้าหลัก</button>
-        </section>
+      {(trackOpen || trackResults !== null) && (
+        <div ref={trackRef} style={{ display: "grid", gap: 16, scrollMarginTop: 14 }}>
+          {trackOpen && trackResults === null && (
+            <section className="card">
+              <h3>🔍 ติดตามสถานะงาน</h3>
+              <p className="muted">กรอกเพียงช่องใดช่องหนึ่งก็ได้ (ชื่อผู้รับบริการ / หน่วยงาน / เบอร์โทรศัพท์) เพื่อค้นหาคำขอของคุณ • แสดงสูงสุด 3 รายการล่าสุด</p>
+              <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr 1fr", gap: 10 }}>
+                <label className="muted">ชื่อผู้รับบริการ<input value={tk.name} onChange={e => setTk({ ...tk, name: e.target.value })} /></label>
+                <label className="muted">หน่วยงาน<input value={tk.dept} onChange={e => setTk({ ...tk, dept: e.target.value })} /></label>
+                <label className="muted">เบอร์โทรศัพท์<input value={tk.phone} onChange={e => setTk({ ...tk, phone: e.target.value })} /></label>
+              </div>
+              <div className="row" style={{ marginTop: 10 }}>
+                <button className="btn primary" onClick={doTrack}>ค้นหาคำขอ</button>
+                <button className="btn" onClick={() => setTrackOpen(false)}>ยกเลิก</button>
+              </div>
+            </section>
+          )}
+          {trackResults !== null && (
+            <section className="card">
+              <div className="row" style={{ justifyContent: "space-between", flexWrap: "wrap" }}>
+                <h3>🔍 ผลการติดตาม (พบ {trackTotal} รายการ • แสดง {trackResults.length} ล่าสุด)</h3>
+                <button className="btn" onClick={() => setTrackResults(null)}>← ค้นหาใหม่</button>
+              </div>
+              <div style={{ display: "grid", gap: 10, marginTop: 10 }}>
+                {trackResults.map(r => (
+                  <div key={r.id} className="day-bar" style={{ borderLeftColor: STATUS_COLOR[r.status] ?? "#0a84ff" }}>
+                    <div className="row" style={{ justifyContent: "space-between", flexWrap: "wrap" }}>
+                      <strong>#{String(r.id).slice(0, 4).toUpperCase()} • {r.title}</strong>
+                      <Badge>{r.status}</Badge>
+                    </div>
+                    <div className="muted" style={{ fontSize: ".85em" }}>
+                      รับเรื่อง: {fmtDateTime(r.receivedAt)} • กำหนด: {r.dueAt ? fmtDateTime(r.dueAt) : "-"}
+                    </div>
+                    <div className="muted" style={{ fontSize: ".85em" }}>
+                      ผู้รับผิดชอบ: {[r.assignee1, r.assignee2, r.assignee3].filter(Boolean).join(", ") || "หน่วยกำลังจัดสรร"}
+                    </div>
+                  </div>
+                ))}
+                {trackResults.length === 0 && <p className="muted">ไม่พบคำขอที่ตรงกับข้อมูล — หากเคยยื่นคำขอแล้ว กรุณาทิ้งข้อความสอบถามด้านล่าง</p>}
+              </div>
+              {(trackTotal > trackResults.length || trackResults.length === 0) && (
+                <div className="row" style={{ marginTop: 10 }}>
+                  <button className="btn primary" onClick={() => { setInqOpen(true); setInqDone(false); }}>💬 ทิ้งข้อความสอบถามคำขอที่เก่ากว่า</button>
+                </div>
+              )}
+            </section>
+          )}
+        </div>
+      )}
+
+      {(inqOpen || inqDone) && (
+        <div ref={inqRef} style={{ display: "grid", gap: 16, scrollMarginTop: 14 }}>
+          {inqOpen && !inqDone && (
+            <section className="card">
+              <h3>💬 ข้อความสอบถาม</h3>
+              <label className="muted" style={{ display: "grid", gap: 6 }}>ชื่อ-นามสกุล (ถ้ามี)
+                <input value={inq.name} onChange={e => setInq({ ...inq, name: e.target.value })} />
+              </label>
+              <label className="muted" style={{ display: "grid", gap: 6, marginTop: 8 }}>เบอร์โทรติดต่อกลับ *
+                <input value={inq.phone} onChange={e => setInq({ ...inq, phone: e.target.value })} />
+              </label>
+              <label className="muted" style={{ display: "grid", gap: 6, marginTop: 8 }}>ข้อความ *
+                <textarea rows={3} value={inq.message} onChange={e => setInq({ ...inq, message: e.target.value })}
+                  placeholder="เช่น ต้องการค้นหาคำขอเดือนที่ผ่านมา / สอบถามกำหนดส่งชิ้นงาน" />
+              </label>
+              <div className="row" style={{ marginTop: 10 }}>
+                <button className="btn primary" onClick={submitInquiry}>ส่งข้อความ</button>
+                <button className="btn" onClick={() => setInqOpen(false)}>ยกเลิก</button>
+              </div>
+            </section>
+          )}
+          {inqDone && (
+            <section className="card" style={{ borderColor: "#30d158" }}>
+              <h3>✅ รับข้อความแล้ว</h3>
+              <p className="muted">เจ้าหน้าที่จะตรวจสอบและติดต่อกลับตามเบอร์ที่ระบุไว้</p>
+              <button className="btn link" onClick={() => { setInqDone(false); setInqOpen(false); setTrackOpen(false); setTrackResults(null); }}>กลับหน้าหลัก</button>
+            </section>
+          )}
+        </div>
       )}
 
       <footer className="portal-foot muted">
