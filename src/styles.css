@@ -366,3 +366,50 @@ tbody tr:hover { background: color-mix(in srgb, var(--accent) 7%, transparent); 
   }
   .mms-menu-btn { display: inline-flex !important; }
 }
+
+/* ===== Shell v4: ไซด์บาร์แก้วเต็มความสูงชิดขอบซ้าย + โหมดย่อไอคอน ===== */
+.app-shell { display: block; max-width: none; margin: 0; padding: 12px 16px 0 264px; transition: padding-left .32s var(--ease); }
+.app-shell.side-mini { padding-left: 92px; }
+.side-nav {
+  position: fixed; left: 0; top: 0; bottom: 0; z-index: 80;
+  width: 248px; max-height: none; height: auto;
+  border-radius: 0 24px 24px 0;
+  border: 0; border-right: 1px solid var(--edge);
+  padding: 16px 12px;
+  transition: width .32s var(--ease), transform .32s var(--ease);
+}
+.side-nav.mini { width: 76px; }
+.side-head { display: flex; align-items: center; justify-content: space-between; gap: 6px; padding: 0 6px 8px; }
+.side-collapse {
+  width: 30px; height: 30px; flex: 0 0 auto; display: grid; place-items: center;
+  border-radius: 10px; border: 1px solid var(--edge); background: var(--glass-input);
+  color: var(--muted); cursor: pointer; font-size: .9em; box-shadow: inset 0 1px 0 var(--spec);
+  transition: color .2s var(--ease), border-color .2s var(--ease);
+}
+.side-collapse:hover { color: var(--text); border-color: var(--ring); }
+.side-logo { display: none; height: 34px; width: 34px; object-fit: contain; margin: 0 auto 8px; filter: drop-shadow(0 4px 10px rgba(0, 0, 0, .25)); }
+.side-nav.mini .side-logo { display: block; }
+.side-nav.mini .side-title, .side-nav.mini .side-label, .side-nav.mini .side-foot { display: none; }
+.side-nav.mini .side-head { justify-content: center; padding: 0 0 8px; }
+.side-nav.mini .side-tabs button { justify-content: center; padding: 11px 0; }
+.side-nav.mini .side-tabs .tab-ico { width: auto; font-size: 1.15em; }
+.side-tabs button { position: relative; }
+.side-nav.mini .side-tabs button.on::after {
+  content: ""; position: absolute; left: 6px; top: 50%; transform: translateY(-50%);
+  width: 3px; height: 18px; border-radius: 3px; background: #fff; opacity: .9;
+}
+@media (max-width: 960px) {
+  .app-shell, .app-shell.side-mini { padding: 10px 10px 0; }
+  .side-nav, .side-nav.mini {
+    left: 10px; top: 10px; bottom: 10px; width: 258px;
+    border-radius: 22px; border: 1px solid var(--edge);
+    transform: translateX(-130%);
+  }
+  .side-nav.open { transform: translateX(0); }
+  .side-nav.mini .side-title { display: inline; }
+  .side-nav.mini .side-label { display: inline; }
+  .side-nav.mini .side-foot { display: block; }
+  .side-nav.mini .side-tabs button { justify-content: flex-start; padding: 10px 12px; }
+  .side-nav.mini .side-logo, .side-collapse { display: none; }
+  .side-nav.mini .side-tabs button.on::after { display: none; }
+}

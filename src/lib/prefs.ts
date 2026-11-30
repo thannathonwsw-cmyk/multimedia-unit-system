@@ -3,6 +3,7 @@ export type Prefs = {
   bg: "aurora" | "sunset" | "stars" | "custom";
   fontScale: number;
   viewMode?: "all" | "mine";
+  sideMini?: boolean;
 };
 
 const KEY = "mm-prefs-v1";

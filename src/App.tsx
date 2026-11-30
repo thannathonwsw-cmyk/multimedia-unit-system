@@ -45,6 +45,8 @@ export default function App() {
   const [prefs, setPrefsState] = useState<Prefs>(loadPrefs);
     const [viewMode, setViewMode] = useState<"all" | "mine">(prefs.viewMode ?? "all");
       const [menuOpen, setMenuOpen] = useState(false);
+        const [sideMini, setSideMini] = useState<boolean>(!!prefs.sideMini);
+  const toggleSide = () => setSideMini(m => { const n = !m; setPrefs({ sideMini: n }); return n; });
   const go = (t: any) => { setTab(t); setMenuOpen(false); };
   function setViewModeSafe(m: "all" | "mine") {
     setViewMode(m);
@@ -210,19 +212,23 @@ export default function App() {
   return (
     <>
       {bgLayer}
-            <div className="app-shell">
-        <aside className={"side-nav" + (menuOpen ? " open" : "")}>
-          <div className="side-title">เมนูหลัก</div>
+            <div className={"app-shell" + (sideMini ? " side-mini" : "")}>
+                <aside className={"side-nav" + (menuOpen ? " open" : "") + (sideMini ? " mini" : "")}>
+          <img src={logoUrl} alt="ตราหน่วย" className="side-logo" />
+          <div className="side-head">
+            <span className="side-title">เมนูหลัก</span>
+            <button className="side-collapse" title={sideMini ? "ขยายเมนู" : "ย่อเมนู"} onClick={toggleSide}>{sideMini ? "»" : "«"}</button>
+          </div>
           <nav className="side-tabs">
-            <button className={tab === "dashboard" ? "on" : ""} onClick={() => go("dashboard")}><span className="tab-ico">📊</span>ภาพรวม</button>
-            <button className={tab === "requests" ? "on" : ""} onClick={() => go("requests")}><span className="tab-ico">📥</span>คำขอใช้บริการ</button>
-            <button className={tab === "worklogs" ? "on" : ""} onClick={() => go("worklogs")}><span className="tab-ico">🗂️</span>งานย้อนหลัง</button>
-            <button className={tab === "assets" ? "on" : ""} onClick={() => go("assets")}><span className="tab-ico">🎒</span>ยืม-คืนอุปกรณ์</button>
-            <button className={tab === "portfolio" ? "on" : ""} onClick={() => go("portfolio")}><span className="tab-ico">🎬</span>คลังผลงาน</button>
-            {isAdmin && <button className={tab === "users" ? "on" : ""} onClick={() => go("users")}><span className="tab-ico">👥</span>ผู้ใช้งาน</button>}
-            {isAdmin && <button className={tab === "audit" ? "on" : ""} onClick={() => go("audit")}><span className="tab-ico">🕘</span>ประวัติการแก้ไข</button>}
-            {isAdmin && <button className={tab === "portaladmin" ? "on" : ""} onClick={() => go("portaladmin")}><span className="tab-ico">🌐</span>จัดการหน้าเว็บ</button>}
-            <button className={tab === "settings" ? "on" : ""} onClick={() => go("settings")}><span className="tab-ico">⚙️</span>ตั้งค่า</button>
+            <button title="ภาพรวม" className={tab === "dashboard" ? "on" : ""} onClick={() => go("dashboard")}><span className="tab-ico">📊</span><span className="side-label">ภาพรวม</span></button>
+            <button title="คำขอใช้บริการ" className={tab === "requests" ? "on" : ""} onClick={() => go("requests")}><span className="tab-ico">📥</span><span className="side-label">คำขอใช้บริการ</span></button>
+            <button title="งานย้อนหลัง" className={tab === "worklogs" ? "on" : ""} onClick={() => go("worklogs")}><span className="tab-ico">🗂️</span><span className="side-label">งานย้อนหลัง</span></button>
+            <button title="ยืม-คืนอุปกรณ์" className={tab === "assets" ? "on" : ""} onClick={() => go("assets")}><span className="tab-ico">🎒</span><span className="side-label">ยืม-คืนอุปกรณ์</span></button>
+            <button title="คลังผลงาน" className={tab === "portfolio" ? "on" : ""} onClick={() => go("portfolio")}><span className="tab-ico">🎬</span><span className="side-label">คลังผลงาน</span></button>
+            {isAdmin && <button title="ผู้ใช้งาน" className={tab === "users" ? "on" : ""} onClick={() => go("users")}><span className="tab-ico">👥</span><span className="side-label">ผู้ใช้งาน</span></button>}
+            {isAdmin && <button title="ประวัติการแก้ไข" className={tab === "audit" ? "on" : ""} onClick={() => go("audit")}><span className="tab-ico">🕘</span><span className="side-label">ประวัติการแก้ไข</span></button>}
+            {isAdmin && <button title="จัดการหน้าเว็บ" className={tab === "portaladmin" ? "on" : ""} onClick={() => go("portaladmin")}><span className="tab-ico">🌐</span><span className="side-label">จัดการหน้าเว็บ</span></button>}
+            <button title="ตั้งค่า" className={tab === "settings" ? "on" : ""} onClick={() => go("settings")}><span className="tab-ico">⚙️</span><span className="side-label">ตั้งค่า</span></button>
           </nav>
           <div className="side-foot muted">Design by<br />Thannathon Wongsuwan</div>
         </aside>
