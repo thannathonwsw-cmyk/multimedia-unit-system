@@ -192,52 +192,54 @@ export default function App() {
   return (
     <>
       {bgLayer}
-      <header className="mms-topbar">
-      <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8, padding: "10px 12px", flexWrap: "wrap" }}>
-    <div style={{ display: "flex", alignItems: "center", gap: 8, minWidth: 0 }}>
-      <button className="icon-btn mms-menu-btn" onClick={() => setMenuOpen(o => !o)} title="เปิด/ปิดเมนู">☰</button>
-            <div style={{ display: "flex", alignItems: "center", gap: 8, fontWeight: 800, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
-        <img src={logoUrl} alt="โลโก้หน่วยพัฒนาสื่อมัลติมีเดีย" className="mms-logo" />
-        หน่วยพัฒนาสื่อมัลติมีเดีย
-      </div>
-    </div>
-    <div className="mms-actions" style={{ display: "flex", alignItems: "center", gap: 6, flexWrap: "wrap", justifyContent: "flex-end" }}>
-      {session && (
-        <div className="seg" title="สลับมุมมองงาน">
-          <button className={viewMode === "all" ? "on" : ""} onClick={() => setViewModeSafe("all")}>ภาพรวม</button>
-          <button className={viewMode === "mine" ? "on" : ""} onClick={() => setViewModeSafe("mine")}>ของฉัน</button>
+            <header className="mms-topbar">
+        <div className="shell-brandrow">
+          <button className="icon-btn mms-menu-btn" onClick={() => setMenuOpen(o => !o)} title="เปิด/ปิดเมนู">☰</button>
+          <div className="shell-crest">
+            <img src={logoUrl} alt="ตราหน่วยพัฒนาสื่อมัลติมีเดีย" className="shell-logo" />
+            <div className="shell-titles">
+              <div className="shell-name">หน่วยพัฒนาสื่อมัลติมีเดีย</div>
+              <div className="shell-sub">Multimedia Development Unit · Faculty of Dentistry, PSU</div>
+            </div>
+          </div>
+          <div className="mms-actions shell-tools">
+            {session && (
+              <div className="seg" title="สลับมุมมองงาน">
+                <button className={viewMode === "all" ? "on" : ""} onClick={() => setViewModeSafe("all")}>ภาพรวม</button>
+                <button className={viewMode === "mine" ? "on" : ""} onClick={() => setViewModeSafe("mine")}>ของฉัน</button>
+              </div>
+            )}
+            <button className="icon-btn" style={{ position: "relative" }} title="การแจ้งเตือน" onClick={() => go("dashboard")}>
+              🔔{alertCount > 0 && <span className="bell-dot">{alertCount}</span>}
+            </button>
+            <span className="mms-fs" style={{ display: "inline-flex", alignItems: "center", gap: 4 }}>
+              <button className="icon-btn" title="ลดขนาดตัวอักษร" onClick={() => setPrefs({ fontScale: stepFontScale(prefs.fontScale, -1) })}>A-</button>
+              <span className="fs-label">{Math.round(prefs.fontScale * 100)}%</span>
+              <button className="icon-btn" title="เพิ่มขนาดตัวอักษร" onClick={() => setPrefs({ fontScale: stepFontScale(prefs.fontScale, 1) })}>A+</button>
+            </span>
+            <button className="icon-btn" title="สลับธีมสว่าง/มืด" onClick={() => setPrefs({ theme: prefs.theme === "dark" ? "light" : "dark" })}>
+              {prefs.theme === "dark" ? "☀️" : "🌙"}
+            </button>
+            {session && <span className="badge mms-who">👤 {session.displayName} • {isAdmin ? "แอดมิน" : "ผู้ใช้งาน"}</span>}
+            {session && <button className="btn mms-btn-sm" onClick={logout}>ออก</button>}
+            {filenOn
+              ? <button className="btn mms-btn-sm" title={`ซิงค์ล่าสุด ${fmtDateTime(lastSync)}`} onClick={syncNow}>ซิงค์</button>
+              : <button className="btn mms-btn-sm" onClick={() => go("settings")}>โหมด local</button>}
+          </div>
         </div>
-      )}
-      <button className="icon-btn" style={{ position: "relative" }} title="การแจ้งเตือน" onClick={() => go("dashboard")}>
-        🔔{alertCount > 0 && <span className="bell-dot">{alertCount}</span>}
-      </button>
-      <span className="mms-fs" style={{ display: "inline-flex", alignItems: "center", gap: 4 }}>
-        <button className="icon-btn" title="ลดขนาดตัวอักษร" onClick={() => setPrefs({ fontScale: stepFontScale(prefs.fontScale, -1) })}>A-</button>
-        <span className="fs-label">{Math.round(prefs.fontScale * 100)}%</span>
-        <button className="icon-btn" title="เพิ่มขนาดตัวอักษร" onClick={() => setPrefs({ fontScale: stepFontScale(prefs.fontScale, 1) })}>A+</button>
-      </span>
-      <button className="icon-btn" title="สลับธีมสว่าง/มืด" onClick={() => setPrefs({ theme: prefs.theme === "dark" ? "light" : "dark" })}>
-        {prefs.theme === "dark" ? "☀️" : "🌙"}
-      </button>
-      {session && <span className="badge mms-who">👤 {session.displayName} • {isAdmin ? "แอดมิน" : "ผู้ใช้งาน"}</span>}
-      {session && <button className="btn mms-btn-sm" onClick={logout}>ออก</button>}
-      {filenOn
-        ? <button className="btn mms-btn-sm" title={`ซิงค์ล่าสุด ${fmtDateTime(lastSync)}`} onClick={syncNow}>ซิงค์</button>
-        : <button className="btn mms-btn-sm" onClick={() => go("settings")}>โหมด local</button>}
-    </div>
-  </div>
-  <nav className={"mms-tabs" + (menuOpen ? " open" : "")}>
-    <button className={tab === "dashboard" ? "on" : ""} onClick={() => go("dashboard")}>ภาพรวม</button>
-    <button className={tab === "requests" ? "on" : ""} onClick={() => go("requests")}>คำขอใช้บริการ</button>
-    <button className={tab === "worklogs" ? "on" : ""} onClick={() => go("worklogs")}>งานย้อนหลัง</button>
-    <button className={tab === "assets" ? "on" : ""} onClick={() => go("assets")}>ยืม-คืนอุปกรณ์</button>
-    <button className={tab === "portfolio" ? "on" : ""} onClick={() => go("portfolio")}>คลังผลงาน</button>
-    {isAdmin && <button className={tab === "users" ? "on" : ""} onClick={() => go("users")}>ผู้ใช้งาน</button>}
-    {isAdmin && <button className={tab === "portaladmin" ? "on" : ""} onClick={() => go("portaladmin")}>จัดการหน้าเว็บ</button>}
-    {isAdmin && <button className={tab === "audit" ? "on" : ""} onClick={() => go("audit")}>ประวัติการแก้ไข</button>}
-    <button className={tab === "settings" ? "on" : ""} onClick={() => go("settings")}>ตั้งค่า</button>
-  </nav>
-</header>
+        <div className="shell-goldrule" />
+        <nav className={"mms-tabs" + (menuOpen ? " open" : "")}>
+          <button className={tab === "dashboard" ? "on" : ""} onClick={() => go("dashboard")}><span className="tab-ico">📊</span>ภาพรวม</button>
+          <button className={tab === "requests" ? "on" : ""} onClick={() => go("requests")}><span className="tab-ico">📥</span>คำขอใช้บริการ</button>
+          <button className={tab === "worklogs" ? "on" : ""} onClick={() => go("worklogs")}><span className="tab-ico">🗂️</span>งานย้อนหลัง</button>
+          <button className={tab === "assets" ? "on" : ""} onClick={() => go("assets")}><span className="tab-ico">🎒</span>ยืม-คืนอุปกรณ์</button>
+          <button className={tab === "portfolio" ? "on" : ""} onClick={() => go("portfolio")}><span className="tab-ico">🎬</span>คลังผลงาน</button>
+          {isAdmin && <button className={tab === "users" ? "on" : ""} onClick={() => go("users")}><span className="tab-ico">👥</span>ผู้ใช้งาน</button>}
+          {isAdmin && <button className={tab === "audit" ? "on" : ""} onClick={() => go("audit")}><span className="tab-ico">🕘</span>ประวัติการแก้ไข</button>}
+          {isAdmin && <button className={tab === "portaladmin" ? "on" : ""} onClick={() => go("portaladmin")}><span className="tab-ico">🌐</span>จัดการหน้าเว็บ</button>}
+          <button className={tab === "settings" ? "on" : ""} onClick={() => go("settings")}><span className="tab-ico">⚙️</span>ตั้งค่า</button>
+        </nav>
+      </header>
 
       <main key={tab} className="page-enter">
                 {tab === "portaladmin" && isAdmin && <PortalAdmin db={db} update={update} session={session} />}
