@@ -403,105 +403,6 @@ export default function Login({ db, update, onLoggedIn, onLoginFail }: Props) {
         </div>
       </section>
 
-      <section className="card">
-        <h2>🗓️ ปฏิทินการปฏิบัติงานของหน่วย</h2>
-        <p className="muted">จุดสี = สีประจำตัวผู้รับผิดชอบ • เซลล์ชมพู = วันหยุด • แตะวันที่เพื่อดูรายละเอียด</p>
-        <div className="pub-cal" style={{ marginTop: 12 }}>
-          <div>
-            <div className="row" style={{ justifyContent: "space-between" }}>
-              <strong>{new Date(pubCur.y, pubCur.m, 1).toLocaleDateString("th-TH", { month: "long", year: "numeric" })}</strong>
-              <span className="row">
-                <button className="icon-btn" onClick={() => { setPubCur(c => ({ y: c.m === 0 ? c.y - 1 : c.y, m: c.m === 0 ? 11 : c.m - 1 })); setPubDay(null); }}>‹</button>
-                <button className="icon-btn" onClick={() => { const d = new Date(); setPubCur({ y: d.getFullYear(), m: d.getMonth() }); setPubDay(null); }}>•</button>
-                <button className="icon-btn" onClick={() => { setPubCur(c => ({ y: c.m === 11 ? c.y + 1 : c.y, m: c.m === 11 ? 0 : c.m + 1 })); setPubDay(null); }}>›</button>
-              </span>
-            </div>
-            <div style={{ display: "grid", gridTemplateColumns: "repeat(7, 1fr)", gap: 6, marginTop: 10 }}>
-              {["อา", "จ", "อ", "พ", "พฤ", "ศ", "ส"].map(d => <div key={d} className="muted" style={{ textAlign: "center", fontSize: ".78em" }}>{d}</div>)}
-              {pubCells.map((d, i) => {
-                if (d === null) return <div key={"e" + i} />;
-                const key = `${pubPrefix}-${String(d).padStart(2, "0")}`;
-                const hol = calEntries.some(c => c.date === key && c.kind === "holiday");
-                const colors = Array.from(new Set([
-                  ...pubEvents.filter(e => dayKey(e.date) === key).map(e => e.color),
-                  ...calEntries.filter(c => c.date === key).map(c => c.color),
-                ])).slice(0, 4);
-                return (
-                  <button key={d} className={"cal-cell" + (key === pubToday ? " today" : "") + (hol ? " cal-holiday" : "") + (pubDay === key ? " cal-sel" : "")}
-                    onClick={() => setPubDay(pubDay === key ? null : key)}>
-                    {d}
-                    <span className="cal-dots">{colors.map(c => <i key={c} style={{ background: c }} />)}</span>
-                  </button>
-                );
-              })}
-            </div>
-            <div className="row" style={{ gap: 10, flexWrap: "wrap", marginTop: 10 }}>
-              {db.staff.map((s, i) => (
-                <span key={s.id} className="muted" style={{ fontSize: ".82em" }}>
-                  <i className="pdot" style={{ background: s.color || STAFF_COLORS[i % STAFF_COLORS.length] }} />{s.firstName} {s.lastName}
-                </span>
-              ))}
-              <span className="muted" style={{ fontSize: ".82em" }}><i className="pdot" style={{ background: "#ff375f" }} />วันหยุด</span>
-            </div>
-          </div>
-          <div>
-            <h4>⏭️ ภารกิจและวันหยุด 7 วันข้างหน้า</h4>
-            <div style={{ display: "grid", gap: 8 }}>
-              {upcoming.map((e, i) => (
-                <div key={i} className="day-bar" style={{ borderLeftColor: e.color }}>
-                  <strong style={{ fontSize: ".92em" }}>{e.title}</strong>
-                  <span className="muted" style={{ fontSize: ".82em" }}>
-                    {new Date(e.date).toLocaleDateString("th-TH", { day: "numeric", month: "short" })}
-                    {e.kind === "holiday" ? " • วันหยุด" : e.kind === "unit" ? " • งานหน่วย" : e.kind === "other" ? " • กิจกรรม" : ""}
-                    {e.time ? ` • ${new Date(e.time).toTimeString().slice(0, 5)} น.` : ""}
-                    {e.persons.length ? ` • ${e.persons.join(", ")}` : ""}
-                  </span>
-                </div>
-              ))}
-              {upcoming.length === 0 && <p className="muted">ช่วงนี้หน่วยยังไม่มีภารกิจค้าง — พร้อมรับคำขอใหม่เต็มกำลัง</p>}
-            </div>
-          </div>
-        </div>
-        {pubDay && (
-          <div style={{ marginTop: 14, display: "grid", gap: 8 }}>
-            <div className="row" style={{ justifyContent: "space-between", flexWrap: "wrap" }}>
-              <strong>{new Date(pubDay + "T00:00:00").toLocaleDateString("th-TH", { weekday: "long", day: "numeric", month: "long", year: "numeric" })}</strong>
-              <button className="btn" onClick={() => setPubDay(null)}>ปิด</button>
-            </div>
-            {pubDayItems.map((it, i) => (
-              <div key={i} className="day-bar" style={{ borderLeftColor: it.color }}>
-                <strong style={{ fontSize: ".92em" }}>{it.title}</strong>
-                <span className="muted" style={{ fontSize: ".82em" }}>{it.sub}{it.persons.length ? ` • ${it.persons.join(", ")}` : ""}</span>
-              </div>
-            ))}
-            {pubDayItems.length === 0 && <p className="muted">ไม่มีรายการในวันนี้</p>}
-          </div>
-        )}
-      </section>
-
-      <section className="card">
-        <div className="row" style={{ justifyContent: "space-between", flexWrap: "wrap" }}>
-          <h2>📸 ผลงานและกิจกรรมของหน่วย</h2>
-          <span className="muted" style={{ fontSize: ".85em" }}>แตะภาพเพื่อขยายดู</span>
-        </div>
-        {slides.length === 0 ? (
-          <p className="muted">ยังไม่มีภาพกิจกรรม — แอดมินเพิ่มภาพได้ที่แท็บ "จัดการหน้าเว็บ" หลังเข้าสู่ระบบ</p>
-        ) : (
-          <div className="show-grid" style={{ marginTop: 12 }}>
-            {slides.map(s => (
-              <button key={s.id} className="show-card" onClick={() => setLightbox(s)}>
-                <img src={s.image} alt={s.title || "ภาพกิจกรรม"} />
-                <div className="show-body">
-                  <span className="badge" style={{ justifySelf: "start" }}>{s.tag || "กิจกรรม"}</span>
-                  <strong>{s.title || "ภาพกิจกรรมหน่วย"}</strong>
-                  <span className="muted" style={{ fontSize: ".82em" }}>{s.date ? new Date(s.date + "T00:00:00").toLocaleDateString("th-TH", { day: "numeric", month: "long", year: "numeric" }) : ""}</span>
-                </div>
-              </button>
-            ))}
-          </div>
-        )}
-      </section>
-
       {(reqOpen || reqDone) && (
         <div ref={reqRef} style={{ display: "grid", gap: 16, scrollMarginTop: 14 }}>
           {reqOpen && !reqDone && (
@@ -674,6 +575,105 @@ export default function Login({ db, update, onLoggedIn, onLoginFail }: Props) {
         </div>
       )}
 
+      <section className="card">
+        <h2>🗓️ ปฏิทินการปฏิบัติงานของหน่วย</h2>
+        <p className="muted">จุดสี = สีประจำตัวผู้รับผิดชอบ • เซลล์ชมพู = วันหยุด • แตะวันที่เพื่อดูรายละเอียด</p>
+        <div className="pub-cal" style={{ marginTop: 12 }}>
+          <div>
+            <div className="row" style={{ justifyContent: "space-between" }}>
+              <strong>{new Date(pubCur.y, pubCur.m, 1).toLocaleDateString("th-TH", { month: "long", year: "numeric" })}</strong>
+              <span className="row">
+                <button className="icon-btn" onClick={() => { setPubCur(c => ({ y: c.m === 0 ? c.y - 1 : c.y, m: c.m === 0 ? 11 : c.m - 1 })); setPubDay(null); }}>‹</button>
+                <button className="icon-btn" onClick={() => { const d = new Date(); setPubCur({ y: d.getFullYear(), m: d.getMonth() }); setPubDay(null); }}>•</button>
+                <button className="icon-btn" onClick={() => { setPubCur(c => ({ y: c.m === 11 ? c.y + 1 : c.y, m: c.m === 11 ? 0 : c.m + 1 })); setPubDay(null); }}>›</button>
+              </span>
+            </div>
+            <div style={{ display: "grid", gridTemplateColumns: "repeat(7, 1fr)", gap: 6, marginTop: 10 }}>
+              {["อา", "จ", "อ", "พ", "พฤ", "ศ", "ส"].map(d => <div key={d} className="muted" style={{ textAlign: "center", fontSize: ".78em" }}>{d}</div>)}
+              {pubCells.map((d, i) => {
+                if (d === null) return <div key={"e" + i} />;
+                const key = `${pubPrefix}-${String(d).padStart(2, "0")}`;
+                const hol = calEntries.some(c => c.date === key && c.kind === "holiday");
+                const colors = Array.from(new Set([
+                  ...pubEvents.filter(e => dayKey(e.date) === key).map(e => e.color),
+                  ...calEntries.filter(c => c.date === key).map(c => c.color),
+                ])).slice(0, 4);
+                return (
+                  <button key={d} className={"cal-cell" + (key === pubToday ? " today" : "") + (hol ? " cal-holiday" : "") + (pubDay === key ? " cal-sel" : "")}
+                    onClick={() => setPubDay(pubDay === key ? null : key)}>
+                    {d}
+                    <span className="cal-dots">{colors.map(c => <i key={c} style={{ background: c }} />)}</span>
+                  </button>
+                );
+              })}
+            </div>
+            <div className="row" style={{ gap: 10, flexWrap: "wrap", marginTop: 10 }}>
+              {db.staff.map((s, i) => (
+                <span key={s.id} className="muted" style={{ fontSize: ".82em" }}>
+                  <i className="pdot" style={{ background: s.color || STAFF_COLORS[i % STAFF_COLORS.length] }} />{s.firstName} {s.lastName}
+                </span>
+              ))}
+              <span className="muted" style={{ fontSize: ".82em" }}><i className="pdot" style={{ background: "#ff375f" }} />วันหยุด</span>
+            </div>
+          </div>
+          <div>
+            <h4>⏭️ ภารกิจและวันหยุด 7 วันข้างหน้า</h4>
+            <div style={{ display: "grid", gap: 8 }}>
+              {upcoming.map((e, i) => (
+                <div key={i} className="day-bar" style={{ borderLeftColor: e.color }}>
+                  <strong style={{ fontSize: ".92em" }}>{e.title}</strong>
+                  <span className="muted" style={{ fontSize: ".82em" }}>
+                    {new Date(e.date).toLocaleDateString("th-TH", { day: "numeric", month: "short" })}
+                    {e.kind === "holiday" ? " • วันหยุด" : e.kind === "unit" ? " • งานหน่วย" : e.kind === "other" ? " • กิจกรรม" : ""}
+                    {e.time ? ` • ${new Date(e.time).toTimeString().slice(0, 5)} น.` : ""}
+                    {e.persons.length ? ` • ${e.persons.join(", ")}` : ""}
+                  </span>
+                </div>
+              ))}
+              {upcoming.length === 0 && <p className="muted">ช่วงนี้หน่วยยังไม่มีภารกิจค้าง — พร้อมรับคำขอใหม่เต็มกำลัง</p>}
+            </div>
+          </div>
+        </div>
+        {pubDay && (
+          <div style={{ marginTop: 14, display: "grid", gap: 8 }}>
+            <div className="row" style={{ justifyContent: "space-between", flexWrap: "wrap" }}>
+              <strong>{new Date(pubDay + "T00:00:00").toLocaleDateString("th-TH", { weekday: "long", day: "numeric", month: "long", year: "numeric" })}</strong>
+              <button className="btn" onClick={() => setPubDay(null)}>ปิด</button>
+            </div>
+            {pubDayItems.map((it, i) => (
+              <div key={i} className="day-bar" style={{ borderLeftColor: it.color }}>
+                <strong style={{ fontSize: ".92em" }}>{it.title}</strong>
+                <span className="muted" style={{ fontSize: ".82em" }}>{it.sub}{it.persons.length ? ` • ${it.persons.join(", ")}` : ""}</span>
+              </div>
+            ))}
+            {pubDayItems.length === 0 && <p className="muted">ไม่มีรายการในวันนี้</p>}
+          </div>
+        )}
+      </section>
+
+      <section className="card">
+        <div className="row" style={{ justifyContent: "space-between", flexWrap: "wrap" }}>
+          <h2>📸 ผลงานและกิจกรรมของหน่วย</h2>
+          <span className="muted" style={{ fontSize: ".85em" }}>แตะภาพเพื่อขยายดู</span>
+        </div>
+        {slides.length === 0 ? (
+          <p className="muted">ยังไม่มีภาพกิจกรรม — แอดมินเพิ่มภาพได้ที่แท็บ "จัดการหน้าเว็บ" หลังเข้าสู่ระบบ</p>
+        ) : (
+          <div className="show-grid" style={{ marginTop: 12 }}>
+            {slides.map(s => (
+              <button key={s.id} className="show-card" onClick={() => setLightbox(s)}>
+                <img src={s.image} alt={s.title || "ภาพกิจกรรม"} />
+                <div className="show-body">
+                  <span className="badge" style={{ justifySelf: "start" }}>{s.tag || "กิจกรรม"}</span>
+                  <strong>{s.title || "ภาพกิจกรรมหน่วย"}</strong>
+                  <span className="muted" style={{ fontSize: ".82em" }}>{s.date ? new Date(s.date + "T00:00:00").toLocaleDateString("th-TH", { day: "numeric", month: "long", year: "numeric" }) : ""}</span>
+                </div>
+              </button>
+            ))}
+          </div>
+        )}
+      </section>
+
       <section className="portal-pillars">
         <div className="card"><div style={{ fontSize: "1.8rem" }}>🎯</div><strong>คุณภาพระดับวิชาชีพ</strong><span className="muted">อุปกรณ์มาตรฐานอุตสาหกรรม ทีมงานเชี่ยวชาญ</span></div>
         <div className="card"><div style={{ fontSize: "1.8rem" }}>⏱️</div><strong>ส่งมอบตรงเวลา</strong><span className="muted">วางแผนการผลิตชัดเจน ติดตามสถานะได้ทุกขั้น</span></div>
@@ -703,7 +703,7 @@ export default function Login({ db, update, onLoggedIn, onLoginFail }: Props) {
 
       <footer className="portal-foot muted">
         © 2569 หน่วยพัฒนาสื่อมัลติมีเดีย คณะทันตแพทยศาสตร์ ม.อ. • ระบบบริหารงานภายในและบริการสื่อครบวงจร
-        <br />Design by Thannathon Wongsuwan Version Version 1.0.0
+        <br />Design by Thannathon Wongsuwan
       </footer>
 
       {lightbox && (

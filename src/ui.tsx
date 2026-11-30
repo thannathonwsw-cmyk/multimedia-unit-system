@@ -21,20 +21,24 @@ export function Badge({ children }: { children: React.ReactNode }) {
   return <span className="badge">{children}</span>;
 }
 
-export function Modal({ title, onClose, children, wide }: {
-  title: string; onClose: () => void; children: React.ReactNode; wide?: boolean
-}) {
-  return createPortal(
-    <div className="modal-backdrop" onMouseDown={e => { if (e.target === e.currentTarget) onClose(); }}>
-      <div className={"modal" + (wide ? " wide" : "")}>
+export function Modal({ title, onClose, children, wide }: { title: string; onClose: () => void; children: any; wide?: boolean }) {
+  useEffect(() => {
+    const prev = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") onClose(); };
+    window.addEventListener("keydown", onKey);
+    return () => { document.body.style.overflow = prev; window.removeEventListener("keydown", onKey); };
+  }, [onClose]);
+  return (
+    <div className="modal-scrim" onClick={onClose}>
+      <div className={"modal modal-center" + (wide ? " wide" : "")} role="dialog" aria-modal="true" onClick={e => e.stopPropagation()}>
         <div className="modal-head">
           <h3>{title}</h3>
-          <button className="btn" onClick={onClose}>✕</button>
+          <button className="icon-btn" onClick={onClose} title="ปิด (Esc)">✕</button>
         </div>
         <div className="modal-body">{children}</div>
       </div>
-    </div>,
-    document.body
+    </div>
   );
 }
 
