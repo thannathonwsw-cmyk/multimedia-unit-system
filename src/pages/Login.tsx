@@ -4,6 +4,7 @@ import { hashPassword, verifyPassword } from "../lib/auth";
 import { bridgeEnabled } from "../lib/bridge";
 import { pullDB } from "../lib/filen";
 import { clearLocal, saveDB, normalizeDB } from "../lib/store";
+import { loadPrefs, savePrefs, applyPrefs, stepFontScale, Prefs } from "../lib/prefs";
 import { fmtDateTime, Badge } from "../ui";
 import logoUrl from "../assets/logo.png";
 
@@ -59,8 +60,10 @@ export default function Login({ db, update, onLoggedIn, onLoginFail }: Props) {
   const [inq, setInq] = useState({ name: "", phone: "", message: "" });
   const [inqDone, setInqDone] = useState(false);
 
-  const [pScale, setPScale] = useState(1);
-  const [pTheme, setPTheme] = useState<"dark" | "light">(() => (document.documentElement.getAttribute("data-theme") as any) || "dark");
+  const [pubPrefs, setPubPrefs] = useState<Prefs>(loadPrefs);
+  const setPubPref = (p: Partial<Prefs>) => setPubPrefs(s => { const n = { ...s, ...p }; savePrefs(n); applyPrefs(n); return n; });
+  const pScale = pubPrefs.fontScale;
+  const pTheme = pubPrefs.theme;
   const [slideIdx, setSlideIdx] = useState(0);
   const [lightbox, setLightbox] = useState<any | null>(null);
   const [pubCur, setPubCur] = useState(() => { const d = new Date(); return { y: d.getFullYear(), m: d.getMonth() }; });
@@ -72,13 +75,13 @@ export default function Login({ db, update, onLoggedIn, onLoginFail }: Props) {
   const inqRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
-    const px = `${Math.round(15 * pScale * 10) / 10}px`;
+    applyPrefs(pubPrefs);
+    const px = `${Math.round(15 * pubPrefs.fontScale * 10) / 10}px`;
     document.documentElement.style.fontSize = px;
     document.body.style.fontSize = px;
     const r = document.getElementById("root");
     if (r) r.style.fontSize = px;
-  }, [pScale]);
-  useEffect(() => { document.documentElement.setAttribute("data-theme", pTheme); }, [pTheme]);
+  }, [pubPrefs]);
   useEffect(() => {
     if (slides.length < 2) return;
     const t = setInterval(() => setSlideIdx(i => (i + 1) % slides.length), 6000);
@@ -349,10 +352,10 @@ export default function Login({ db, update, onLoggedIn, onLoginFail }: Props) {
           </div>
         </div>
         <div className="row" style={{ gap: 6 }}>
-          <button className="icon-btn" title="ลดขนาดตัวอักษร" onClick={() => setPScale(s => Math.max(.8, Math.round((s - .1) * 10) / 10))}>A-</button>
+          <button className="icon-btn" title="ลดขนาดตัวอักษร" onClick={() => setPubPref({ fontScale: stepFontScale(pScale, -1) })}>A-</button>
           <span className="fs-label">{Math.round(pScale * 100)}%</span>
-          <button className="icon-btn" title="เพิ่มขนาดตัวอักษร" onClick={() => setPScale(s => Math.min(1.6, Math.round((s + .1) * 10) / 10))}>A+</button>
-          <button className="icon-btn" title="สลับธีม" onClick={() => setPTheme(t => (t === "dark" ? "light" : "dark"))}>{pTheme === "dark" ? "☀️" : "🌙"}</button>
+          <button className="icon-btn" title="เพิ่มขนาดตัวอักษร" onClick={() => setPubPref({ fontScale: stepFontScale(pScale, 1) })}>A+</button>
+          <button className="icon-btn" title="สลับธีม" onClick={() => setPubPref({ theme: pTheme === "dark" ? "light" : "dark" })}>{pTheme === "dark" ? "☀️" : "🌙"}</button>
           <button className="btn" onClick={() => setMode("staff")}>🔐 เจ้าหน้าที่เข้าสู่ระบบ</button>
         </div>
       </header>

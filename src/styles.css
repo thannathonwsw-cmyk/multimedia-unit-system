@@ -455,3 +455,21 @@ tbody tr:hover { background: color-mix(in srgb, var(--accent) 7%, transparent); 
 @media (max-width: 640px) {
   .modal-center .modal-body { grid-template-columns: 1fr; }
 }
+
+/* ===== ฟอร์มแก้ไขแบบการ์ดในหน้า (ไม่ใช่ป๊อบอัพ) ===== */
+.modal-inline { border-top: 2px solid var(--accent); }
+.modal-inline-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 12px; }
+.modal-inline-head h3 { margin: 0; }
+.modal-inline-body { display: grid; gap: 12px; grid-template-columns: 1fr 1fr; align-content: start; }
+.modal-inline-body > .field { margin-bottom: 0; }
+.modal-inline-body > textarea,
+.modal-inline-body > .row,
+.modal-inline-body > .card,
+.modal-inline-body > p,
+.modal-inline-body > h4,
+.modal-inline-body > div:not(.field) { grid-column: 1 / -1; }
+@media (max-width: 640px) { .modal-inline-body { grid-template-columns: 1fr; } }
+
+/* ===== จังหวะระยะห่าง统一的ทุกแท็บ: การ์ดหัว/นำเข้า/ค้นหา/ตาราง ไม่ชิดกัน ===== */
+main.shell-main > * { display: grid; gap: 16px; align-content: start; }
+main.shell-main > * > .card + .card { margin-top: 0; }

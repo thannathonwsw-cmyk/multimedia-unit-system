@@ -62,6 +62,7 @@ export default function App() {
   const [customUrl, setCustomUrl] = useState<string | null>(null);
   const setPrefs = (p: Partial<Prefs>) => setPrefsState(s => ({ ...s, ...p }));
   useEffect(() => { applyPrefs(prefs); savePrefs(prefs); }, [prefs]);
+    useEffect(() => { setPrefsState(loadPrefs()); }, [session]);
     useEffect(() => {
     const px = `${Math.round(15 * prefs.fontScale * 10) / 10}px`;
     document.documentElement.style.fontSize = px;

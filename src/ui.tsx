@@ -1,4 +1,4 @@
-import React, { useEffect } from "react";
+import React, { useEffect, useRef } from "react";
 import { createPortal } from "react-dom";
 
 export function fmtDateTime(v?: string) {
@@ -22,22 +22,18 @@ export function Badge({ children }: { children: React.ReactNode }) {
 }
 
 export function Modal({ title, onClose, children, wide }: { title: string; onClose: () => void; children: any; wide?: boolean }) {
+  const ref = useRef<HTMLDivElement | null>(null);
   useEffect(() => {
-    const prev = document.body.style.overflow;
-    document.body.style.overflow = "hidden";
-    const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") onClose(); };
-    window.addEventListener("keydown", onKey);
-    return () => { document.body.style.overflow = prev; window.removeEventListener("keydown", onKey); };
-  }, [onClose]);
+    const t = window.setTimeout(() => ref.current?.scrollIntoView({ behavior: "smooth", block: "start" }), 60);
+    return () => window.clearTimeout(t);
+  }, []);
   return (
-    <div className="modal-scrim" onClick={onClose}>
-      <div className={"modal modal-center" + (wide ? " wide" : "")} role="dialog" aria-modal="true" onClick={e => e.stopPropagation()}>
-        <div className="modal-head">
-          <h3>{title}</h3>
-          <button className="icon-btn" onClick={onClose} title="ปิด (Esc)">✕</button>
-        </div>
-        <div className="modal-body">{children}</div>
+    <div ref={ref} className={"card modal-inline" + (wide ? " wide" : "")} style={{ scrollMarginTop: 14 }}>
+      <div className="modal-inline-head">
+        <h3>{title}</h3>
+        <button className="icon-btn" onClick={onClose} title="ปิดฟอร์ม (ข้อมูลยังอยู่จนกว่าจะกดบันทึก/ยกเลิก)">✕</button>
       </div>
+      <div className="modal-inline-body">{children}</div>
     </div>
   );
 }
