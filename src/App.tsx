@@ -210,7 +210,25 @@ export default function App() {
   return (
     <>
       {bgLayer}
-            <header className="mms-topbar">
+            <div className="app-shell">
+        <aside className={"side-nav" + (menuOpen ? " open" : "")}>
+          <div className="side-title">เมนูหลัก</div>
+          <nav className="side-tabs">
+            <button className={tab === "dashboard" ? "on" : ""} onClick={() => go("dashboard")}><span className="tab-ico">📊</span>ภาพรวม</button>
+            <button className={tab === "requests" ? "on" : ""} onClick={() => go("requests")}><span className="tab-ico">📥</span>คำขอใช้บริการ</button>
+            <button className={tab === "worklogs" ? "on" : ""} onClick={() => go("worklogs")}><span className="tab-ico">🗂️</span>งานย้อนหลัง</button>
+            <button className={tab === "assets" ? "on" : ""} onClick={() => go("assets")}><span className="tab-ico">🎒</span>ยืม-คืนอุปกรณ์</button>
+            <button className={tab === "portfolio" ? "on" : ""} onClick={() => go("portfolio")}><span className="tab-ico">🎬</span>คลังผลงาน</button>
+            {isAdmin && <button className={tab === "users" ? "on" : ""} onClick={() => go("users")}><span className="tab-ico">👥</span>ผู้ใช้งาน</button>}
+            {isAdmin && <button className={tab === "audit" ? "on" : ""} onClick={() => go("audit")}><span className="tab-ico">🕘</span>ประวัติการแก้ไข</button>}
+            {isAdmin && <button className={tab === "portaladmin" ? "on" : ""} onClick={() => go("portaladmin")}><span className="tab-ico">🌐</span>จัดการหน้าเว็บ</button>}
+            <button className={tab === "settings" ? "on" : ""} onClick={() => go("settings")}><span className="tab-ico">⚙️</span>ตั้งค่า</button>
+          </nav>
+          <div className="side-foot muted">Design by<br />Thannathon Wongsuwan</div>
+        </aside>
+        {menuOpen && <div className="side-scrim" onClick={() => setMenuOpen(false)} />}
+        <div className="app-body">
+      <header className="mms-topbar topbar-slim">
         <div className="shell-brandrow">
           <button className="icon-btn mms-menu-btn" onClick={() => setMenuOpen(o => !o)} title="เปิด/ปิดเมนู">☰</button>
           <div className="shell-crest">
@@ -246,17 +264,6 @@ export default function App() {
           </div>
         </div>
         <div className="shell-goldrule" />
-        <nav className={"mms-tabs" + (menuOpen ? " open" : "")}>
-          <button className={tab === "dashboard" ? "on" : ""} onClick={() => go("dashboard")}><span className="tab-ico">📊</span>ภาพรวม</button>
-          <button className={tab === "requests" ? "on" : ""} onClick={() => go("requests")}><span className="tab-ico">📥</span>คำขอใช้บริการ</button>
-          <button className={tab === "worklogs" ? "on" : ""} onClick={() => go("worklogs")}><span className="tab-ico">🗂️</span>งานย้อนหลัง</button>
-          <button className={tab === "assets" ? "on" : ""} onClick={() => go("assets")}><span className="tab-ico">🎒</span>ยืม-คืนอุปกรณ์</button>
-          <button className={tab === "portfolio" ? "on" : ""} onClick={() => go("portfolio")}><span className="tab-ico">🎬</span>คลังผลงาน</button>
-          {isAdmin && <button className={tab === "users" ? "on" : ""} onClick={() => go("users")}><span className="tab-ico">👥</span>ผู้ใช้งาน</button>}
-          {isAdmin && <button className={tab === "audit" ? "on" : ""} onClick={() => go("audit")}><span className="tab-ico">🕘</span>ประวัติการแก้ไข</button>}
-          {isAdmin && <button className={tab === "portaladmin" ? "on" : ""} onClick={() => go("portaladmin")}><span className="tab-ico">🌐</span>จัดการหน้าเว็บ</button>}
-          <button className={tab === "settings" ? "on" : ""} onClick={() => go("settings")}><span className="tab-ico">⚙️</span>ตั้งค่า</button>
-        </nav>
       </header>
 
       <div className="page-head">
@@ -289,8 +296,10 @@ export default function App() {
       </main>
       <footer className="shell-foot">
         <div>© 2569 หน่วยพัฒนาสื่อมัลติมีเดีย คณะทันตแพทยศาสตร์ มหาวิทยาลัยสงขลานครินทร์</div>
-        <div className="muted">ระบบบริหารงานภายในและบริการสื่อครบวงจร • Design by Thannathon Wongsuwan Version 1.0</div>
+                <div className="muted">ระบบบริหารงานภายในและบริการสื่อครบวงจร • Design by Thannathon Wongsuwan Version 1.0</div>
       </footer>
+        </div>
+      </div>
     </>
   );
 }
