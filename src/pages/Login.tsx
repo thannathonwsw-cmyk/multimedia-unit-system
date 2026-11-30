@@ -657,6 +657,7 @@ export default function Login({ db, update, onLoggedIn, onLoginFail }: Props) {
 
       <footer className="portal-foot muted">
         © 2569 หน่วยพัฒนาสื่อมัลติมีเดีย คณะทันตแพทยศาสตร์ ม.อ. • ระบบบริหารงานภายในและบริการสื่อครบวงจร
+        <br />Design by Thannathon Wongsuwan Version 1.0
       </footer>
 
       {lightbox && (

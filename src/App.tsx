@@ -19,6 +19,17 @@ import Users from "./pages/Users";
 import Audit from "./pages/Audit";
 import Settings from "./pages/Settings";
 
+const PAGE_META: Record<string, { icon: string; title: string; desc: string }> = {
+  dashboard: { icon: "📊", title: "ภาพรวมงาน", desc: "สถิติ ปฏิทิน และการแจ้งเตือนของหน่วยแบบเรียลไทม์" },
+  requests: { icon: "📥", title: "คำขอใช้บริการ", desc: "รับเรื่อง มอบหมาย และติดตามสถานะงานบริการสื่อ" },
+  worklogs: { icon: "🗂️", title: "งานย้อนหลัง", desc: "บันทึกผลงานการผลิตสื่อที่ผ่านมาทั้งหมด" },
+  assets: { icon: "🎒", title: "ยืม-คืนอุปกรณ์", desc: "คลังครุภัณฑ์ พร้อมวงจรยืนยันการยืมและรับคืน" },
+  portfolio: { icon: "🎬", title: "คลังผลงาน", desc: "แกลเลอรีผลงานวิดีโอและสื่อเผยแพร่ของหน่วย" },
+  users: { icon: "👥", title: "ผู้ใช้งานและทะเบียน", desc: "บัญชีผู้ใช้ ทะเบียนผู้ปฏิบัติงาน และสีประจำตัว" },
+  audit: { icon: "🕘", title: "ประวัติการแก้ไข", desc: "ร่องรอยทุกการเปลี่ยนแปลงในระบบเพื่อตรวจสอบย้อนหลัง" },
+  portaladmin: { icon: "🌐", title: "จัดการหน้าเว็บสาธารณะ", desc: "เนื้อหา ภาพกิจกรรม และรายการบริการที่ผู้เยี่ยมชมเห็น" },
+  settings: { icon: "⚙️", title: "ตั้งค่าระบบ", desc: "ธีม ตัวอักษร พื้นหลัง และการซิงค์ข้อมูลส่วนกลาง" },
+};
 export default function App() {
   const [db, setDb] = useState<DB>(loadDB);
   const dbRef = useRef(db);
@@ -248,7 +259,17 @@ export default function App() {
         </nav>
       </header>
 
-      <main key={tab} className="page-enter">
+      <div className="page-head">
+        <div className="page-head-ico">{PAGE_META[tab]?.icon ?? "📊"}</div>
+        <div>
+          <div className="page-head-title">{PAGE_META[tab]?.title ?? "ภาพรวมงาน"}</div>
+          <div className="page-head-desc">{PAGE_META[tab]?.desc ?? ""}</div>
+        </div>
+        <div className="page-head-date muted">
+          {new Date().toLocaleDateString("th-TH", { weekday: "long", day: "numeric", month: "long", year: "numeric" })}
+        </div>
+      </div>
+      <main key={tab} className="page-enter shell-main">
                 {tab === "portaladmin" && isAdmin && <PortalAdmin db={db} update={update} session={session} />}
         {tab === "dashboard" && <Dashboard db={dbView} session={session} goTab={setTab} mine={mineOn} update={update} />}
         {tab === "requests" && <Requests db={dbView} update={update} session={session} viewMine={mineOn} hasLink={!!myStaffName} />}
@@ -266,6 +287,10 @@ export default function App() {
             session={session} onLogout={logout} />
         )}
       </main>
+      <footer className="shell-foot">
+        <div>© 2569 หน่วยพัฒนาสื่อมัลติมีเดีย คณะทันตแพทยศาสตร์ มหาวิทยาลัยสงขลานครินทร์</div>
+        <div className="muted">ระบบบริหารงานภายในและบริการสื่อครบวงจร • Design by Thannathon Wongsuwan Version 1.0</div>
+      </footer>
     </>
   );
 }

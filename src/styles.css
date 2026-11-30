@@ -278,3 +278,36 @@ tbody tr:hover { background: color-mix(in srgb, var(--accent) 7%, transparent); 
   body::before, .marquee-track, .page-enter, .focus-flash { animation: none; }
   .btn, .card, .stat-card, .pf-card, .alert-click, .cal-cell, .show-card { transition: none; }
 }
+
+/* ===== Shell layout v2: แบนด์หัวเรื่อง + จังหวะ thống nhất + footer ===== */
+.page-head {
+  max-width: 1240px; margin: 18px auto 0; padding: 14px 18px;
+  display: flex; align-items: center; gap: 14px;
+  background: var(--glass); border: 1px solid var(--edge); border-radius: 20px;
+  box-shadow: inset 0 1px 0 var(--spec), var(--shadow);
+  backdrop-filter: blur(20px) saturate(160%);
+}
+.page-head-ico {
+  width: 46px; height: 46px; flex: 0 0 auto; display: grid; place-items: center;
+  font-size: 1.4rem; border-radius: 14px;
+  background: linear-gradient(135deg, var(--accent), var(--accent2));
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .35), 0 8px 20px var(--ring);
+}
+.page-head-title { font-weight: 700; font-size: 1.15em; letter-spacing: -.02em; }
+.page-head-desc { font-size: .82em; color: var(--muted); }
+.page-head-date { margin-left: auto; font-size: .8em; text-align: right; }
+.shell-main { display: grid; gap: 16px; align-content: start; }
+.shell-foot {
+  max-width: 1240px; margin: 26px auto 0; padding: 18px 14px 30px;
+  display: grid; gap: 4px; justify-items: center; text-align: center;
+  border-top: 1px solid var(--edge); font-size: .84em;
+}
+/* ตารางเลื่อนแนวนอนบนจอเล็ก แทนการบีบตัวอักษรจนอ่านไม่ออก */
+.card:has(> table), .card:has(> div > table) { overflow-x: auto; }
+.card:has(> table) > table, .card:has(> div > table) > table { min-width: 680px; }
+/* แถบเครื่องมือหัวการ์ดจัดระยะสม่ำเสมอ */
+.card > .row:first-child { margin-bottom: 4px; }
+@media (max-width: 700px) {
+  .page-head { flex-wrap: wrap; }
+  .page-head-date { margin-left: 0; width: 100%; text-align: left; }
+}
