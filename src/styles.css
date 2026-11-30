@@ -413,3 +413,6 @@ tbody tr:hover { background: color-mix(in srgb, var(--accent) 7%, transparent); 
   .side-nav.mini .side-logo, .side-collapse { display: none; }
   .side-nav.mini .side-tabs button.on::after { display: none; }
 }
+
+.cal-holiday { background: color-mix(in srgb, var(--red) 10%, transparent); border-color: color-mix(in srgb, var(--red) 35%, transparent); }
+.cal-sel { outline: 2px solid var(--accent2); outline-offset: 1px; }

@@ -66,6 +66,9 @@ export const WORK_CATEGORIES = ["ถ่ายทำ", "ตัดต่อ", "โ
 export const PORTFOLIO_CATEGORIES = ["ประชาสัมพันธ์", "อบรม/สอน", "พิธีการ", "แนะนำหน่วยงาน", "สัมภาษณ์", "โมชันกราฟิก", "อื่น ๆ"];
 
 export interface PortalSlide { id: string; title: string; tag: string; date: string; image: string }
+export interface PortalEvent { id: string; title: string; date: string; endDate?: string; kind: "holiday" | "unit" | "other" }
+export interface PortalSlide { id: string; title: string; tag: string; date: string; image: string }
+export interface PortalEvent { id: string; title: string; date: string; endDate?: string; kind: "holiday" | "unit" | "other" }
 export interface PortalCfg {
   heroTitle: string;
   motto: string;
@@ -73,6 +76,7 @@ export interface PortalCfg {
   mmServices: string[];
   avServices: string[];
   slides: PortalSlide[];
+  events: PortalEvent[];
 }
 export const defaultPortal = (): PortalCfg => ({
   heroTitle: "สร้างสรรค์สื่ออย่างมืออาชีพ\nด้วยเทคโนโลยีทันสมัยและใจรักบริการ",
@@ -101,6 +105,27 @@ export const defaultPortal = (): PortalCfg => ({
     "ขอใช้บริการเปิดปิดอุปกรณ์โสตฯ",
   ],
   slides: [],
+  events: [
+    { id: "h20260101", title: "วันขึ้นปีใหม่", date: "2026-01-01", kind: "holiday" },
+    { id: "h20260303", title: "วันมาฆบูชา", date: "2026-03-03", kind: "holiday" },
+    { id: "h20260406", title: "วันจักรี", date: "2026-04-06", kind: "holiday" },
+    { id: "h20260413", title: "วันสงกรานต์", date: "2026-04-13", endDate: "2026-04-15", kind: "holiday" },
+    { id: "h20260501", title: "วันแรงงานแห่งชาติ", date: "2026-05-01", kind: "holiday" },
+    { id: "h20260504", title: "วันฉัตรมงคล", date: "2026-05-04", kind: "holiday" },
+    { id: "h20260531", title: "วันวิสาขบูชา", date: "2026-05-31", kind: "holiday" },
+    { id: "h20260603", title: "วันเฉลิมพระชนมพรรษา สมเด็จพระนางเจ้าสุทิดาฯ", date: "2026-06-03", kind: "holiday" },
+    { id: "h20260728", title: "วันเฉลิมพระชนมพรรษา ร.10", date: "2026-07-28", kind: "holiday" },
+    { id: "h20260729", title: "วันอาสาฬหบูชา", date: "2026-07-29", kind: "holiday" },
+    { id: "h20260730", title: "วันเข้าพรรษา", date: "2026-07-30", kind: "holiday" },
+    { id: "h20260812", title: "วันเฉลิมพระชนมพรรษา สมเด็จพระบรมราชชนนีพันปีหลวง / วันแม่แห่งชาติ", date: "2026-08-12", kind: "holiday" },
+    { id: "h20261013", title: "วันนวมินทรมหาราช", date: "2026-10-13", kind: "holiday" },
+    { id: "h20261023", title: "วันปิยมหาราช", date: "2026-10-23", kind: "holiday" },
+    { id: "h20261205", title: "วันชาติ / วันพ่อแห่งชาติ", date: "2026-12-05", kind: "holiday" },
+    { id: "h20261207", title: "ชดเชยวันพ่อแห่งชาติ (5 ธ.ค. ตรงวันเสาร์)", date: "2026-12-07", kind: "holiday" },
+    { id: "h20261210", title: "วันรัฐธรรมนูญ", date: "2026-12-10", kind: "holiday" },
+    { id: "h20261231", title: "วันสิ้นปี", date: "2026-12-31", kind: "holiday" },
+    { id: "h20270101", title: "วันขึ้นปีใหม่", date: "2027-01-01", kind: "holiday" },
+  ],
 });
 
 export interface Inquiry { id: string; createdAt: string; name?: string; phone: string; message: string; done?: boolean }

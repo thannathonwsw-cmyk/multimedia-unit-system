@@ -12,6 +12,7 @@ export function normalizeDB(d: any): DB {
   out.portal = { ...dp, ...(out.portal ?? {}) };
   (["mmServices", "avServices"] as const).forEach(k => { if (!Array.isArray((out.portal as any)[k])) (out.portal as any)[k] = dp[k]; });
     if (!Array.isArray((out.portal as any).slides)) (out.portal as any).slides = [];
+      if (!Array.isArray((out.portal as any).events)) (out.portal as any).events = dp.events;
   out.meta = { ...base.meta, ...(d?.meta ?? {}) };
   return out;
 }

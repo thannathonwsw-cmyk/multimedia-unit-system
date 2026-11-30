@@ -27,6 +27,7 @@ export default function Login({ db, update, onLoggedIn, onLoginFail }: Props) {
   const setup = (db.users ?? []).length === 0;
   const cfg = { ...defaultPortal(), ...(db.portal ?? {}) };
   const slides: any[] = Array.isArray(cfg.slides) ? cfg.slides : [];
+  const rawEvents: any[] = Array.isArray((db.portal as any)?.events) ? (db.portal as any).events : [];
   const [mode, setMode] = useState<"portal" | "staff">("portal");
 
   const [username, setUsername] = useState("");
@@ -63,6 +64,7 @@ export default function Login({ db, update, onLoggedIn, onLoginFail }: Props) {
   const [slideIdx, setSlideIdx] = useState(0);
   const [lightbox, setLightbox] = useState<any | null>(null);
   const [pubCur, setPubCur] = useState(() => { const d = new Date(); return { y: d.getFullYear(), m: d.getMonth() }; });
+  const [pubDay, setPubDay] = useState<string | null>(null);
 
   const reqRef = useRef<HTMLDivElement | null>(null);
   const borrowRef = useRef<HTMLDivElement | null>(null);
@@ -82,8 +84,6 @@ export default function Login({ db, update, onLoggedIn, onLoginFail }: Props) {
     const t = setInterval(() => setSlideIdx(i => (i + 1) % slides.length), 6000);
     return () => clearInterval(t);
   }, [slides.length]);
-
-  // เลื่อนหน้าจอไปยังフローที่เปิดอยู่ทันที (ฟอร์ม → ผลลัพธ์ → ใบสำเร็จ)
   useEffect(() => {
     const target =
       (inqOpen || inqDone) ? inqRef.current :
@@ -91,9 +91,7 @@ export default function Login({ db, update, onLoggedIn, onLoginFail }: Props) {
       (borrowOpen || bwDone) ? borrowRef.current :
       (reqOpen || reqDone) ? reqRef.current : null;
     if (!target) return;
-    const t = window.setTimeout(() => {
-      target.scrollIntoView({ behavior: "smooth", block: "start" });
-    }, 90);
+    const t = window.setTimeout(() => { target.scrollIntoView({ behavior: "smooth", block: "start" }); }, 90);
     return () => window.clearTimeout(t);
   }, [reqOpen, reqDone, borrowOpen, bwDone, trackOpen, trackResults, inqOpen, inqDone]);
 
@@ -103,6 +101,8 @@ export default function Login({ db, update, onLoggedIn, onLoginFail }: Props) {
     const i = staffNames.indexOf(name);
     return i < 0 ? "#98a2b3" : (db.staff[i].color || STAFF_COLORS[i % STAFF_COLORS.length]);
   };
+  const dayKey = (iso: string) => { const d = new Date(iso); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; };
+
   const pubEvents = useMemo(() => {
     const evs: { date: string; title: string; persons: string[]; color: string; time?: string }[] = [];
     for (const r of db.requests) {
@@ -115,16 +115,37 @@ export default function Login({ db, update, onLoggedIn, onLoginFail }: Props) {
     }
     return evs;
   }, [db, staffNames]);
-  const dayKey = (iso: string) => { const d = new Date(iso); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; };
+
+  const calEntries = useMemo(() => {
+    const out: { date: string; title: string; kind: string; color: string }[] = [];
+    for (const e of rawEvents) {
+      const s = new Date(e.date + "T00:00:00");
+      const en = e.endDate ? new Date(e.endDate + "T00:00:00") : s;
+      for (let d = new Date(s); d <= en; d.setDate(d.getDate() + 1)) {
+        out.push({ date: dayKey(d.toISOString()), title: e.title, kind: e.kind, color: e.kind === "holiday" ? "#ff375f" : e.kind === "unit" ? "#0a84ff" : "#30d158" });
+      }
+    }
+    return out;
+  }, [rawEvents]);
+
   const pubPrefix = `${pubCur.y}-${String(pubCur.m + 1).padStart(2, "0")}`;
   const pubFirst = new Date(pubCur.y, pubCur.m, 1);
-  const pubStart = (pubFirst.getDay() + 6) % 7;
+  const pubStart = pubFirst.getDay();
   const pubDays = new Date(pubCur.y, pubCur.m + 1, 0).getDate();
   const pubCells: (number | null)[] = [...Array(pubStart).fill(null), ...Array.from({ length: pubDays }, (_, i) => i + 1)];
   const pubToday = dayKey(new Date().toISOString());
-  const upcoming = pubEvents
+
+  const pubDayItems = pubDay ? [
+    ...calEntries.filter(c => c.date === pubDay).map(c => ({ title: c.title, color: c.color, sub: c.kind === "holiday" ? "วันหยุดราชการ" : c.kind === "unit" ? "งานหน่วย" : "กิจกรรม", persons: [] as string[] })),
+    ...pubEvents.filter(e => dayKey(e.date) === pubDay).map(e => ({ title: e.title, color: e.color, sub: e.time ? new Date(e.time).toTimeString().slice(0, 5) + " น." : "งานบริการ", persons: e.persons })),
+  ] : [];
+
+  const upcoming = [
+    ...pubEvents.map(e => ({ ...e, kind: "work" })),
+    ...calEntries.map(e => ({ date: e.date + "T00:00:00", title: e.title, persons: [] as string[], color: e.color, kind: e.kind, time: undefined as string | undefined })),
+  ]
     .filter(e => { const t = new Date(e.date).getTime(); const n = Date.now(); return t >= n - 86400000 && t <= n + 7 * 86400000; })
-    .sort((a, b) => a.date.localeCompare(b.date)).slice(0, 6);
+    .sort((a, b) => a.date.localeCompare(b.date)).slice(0, 8);
 
   const toggle = (list: string[], set: (v: string[]) => void, v: string, max?: number) => {
     if (list.includes(v)) set(list.filter(x => x !== v));
@@ -346,7 +367,7 @@ export default function Login({ db, update, onLoggedIn, onLoginFail }: Props) {
           </h1>
           <p className="hero-motto">{cfg.motto}</p>
           <div className="hero-cta">
-            <button className="btn primary portal-big" onClick={() => { setReqOpen(true); setReqDone(null); setBorrowOpen(false); setTrackOpen(false); setTrackResults(null); setInqOpen(false); setInqDone(false); }}>📝 ส่งคำขอใช้บริการ</button>
+            <button className="btn primary portal-big" onClick={() => { setReqOpen(true); setReqDone(null); setBorrowOpen(false); setBwDone(null); setTrackOpen(false); setTrackResults(null); setInqOpen(false); setInqDone(false); }}>📝 ส่งคำขอใช้บริการ</button>
             <button className="btn portal-big" onClick={() => { setBorrowOpen(true); setBwDone(null); setPickId(""); setReqOpen(false); setReqDone(null); setTrackOpen(false); setTrackResults(null); setInqOpen(false); setInqDone(false); }}>🎒 ยืมอุปกรณ์หน่วย</button>
             <button className="btn portal-big" onClick={() => { setTrackOpen(true); setTrackResults(null); setReqOpen(false); setReqDone(null); setBorrowOpen(false); setBwDone(null); setInqOpen(false); setInqDone(false); }}>🔍 ติดตามสถานะงาน</button>
           </div>
@@ -382,31 +403,80 @@ export default function Login({ db, update, onLoggedIn, onLoginFail }: Props) {
         </div>
       </section>
 
-      <section className="portal-pillars">
-        <div className="card"><div style={{ fontSize: "1.8rem" }}>🎯</div><strong>คุณภาพระดับวิชาชีพ</strong><span className="muted">อุปกรณ์มาตรฐานอุตสาหกรรม ทีมงานเชี่ยวชาญ</span></div>
-        <div className="card"><div style={{ fontSize: "1.8rem" }}>⏱️</div><strong>ส่งมอบตรงเวลา</strong><span className="muted">วางแผนการผลิตชัดเจน ติดตามสถานะได้ทุกขั้น</span></div>
-        <div className="card"><div style={{ fontSize: "1.8rem" }}>🤝</div><strong>บริการด้วยใจ</strong><span className="muted">พร้อมสนับสนุนทุกหน่วยงานในคณะ</span></div>
-      </section>
-
-      <section className="card portal-services">
-        <h2>🎬 การให้บริการ</h2>
-        <div className="marquee" title="งานสื่อมัลติมีเดีย">
-          <div className="marquee-track">
-            <span className="marquee-label">🎬 งานสื่อมัลติมีเดีย:</span>
-            {cfg.mmServices.map(s => <span key={s} className="chip">{s}</span>)}
-            <span className="marquee-label">🎬 งานสื่อมัลติมีเดีย:</span>
-            {cfg.mmServices.map(s => <span key={"b" + s} className="chip">{s}</span>)}
+      <section className="card">
+        <h2>🗓️ ปฏิทินการปฏิบัติงานของหน่วย</h2>
+        <p className="muted">จุดสี = สีประจำตัวผู้รับผิดชอบ • เซลล์ชมพู = วันหยุด • แตะวันที่เพื่อดูรายละเอียด</p>
+        <div className="pub-cal" style={{ marginTop: 12 }}>
+          <div>
+            <div className="row" style={{ justifyContent: "space-between" }}>
+              <strong>{new Date(pubCur.y, pubCur.m, 1).toLocaleDateString("th-TH", { month: "long", year: "numeric" })}</strong>
+              <span className="row">
+                <button className="icon-btn" onClick={() => { setPubCur(c => ({ y: c.m === 0 ? c.y - 1 : c.y, m: c.m === 0 ? 11 : c.m - 1 })); setPubDay(null); }}>‹</button>
+                <button className="icon-btn" onClick={() => { const d = new Date(); setPubCur({ y: d.getFullYear(), m: d.getMonth() }); setPubDay(null); }}>•</button>
+                <button className="icon-btn" onClick={() => { setPubCur(c => ({ y: c.m === 11 ? c.y + 1 : c.y, m: c.m === 11 ? 0 : c.m + 1 })); setPubDay(null); }}>›</button>
+              </span>
+            </div>
+            <div style={{ display: "grid", gridTemplateColumns: "repeat(7, 1fr)", gap: 6, marginTop: 10 }}>
+              {["อา", "จ", "อ", "พ", "พฤ", "ศ", "ส"].map(d => <div key={d} className="muted" style={{ textAlign: "center", fontSize: ".78em" }}>{d}</div>)}
+              {pubCells.map((d, i) => {
+                if (d === null) return <div key={"e" + i} />;
+                const key = `${pubPrefix}-${String(d).padStart(2, "0")}`;
+                const hol = calEntries.some(c => c.date === key && c.kind === "holiday");
+                const colors = Array.from(new Set([
+                  ...pubEvents.filter(e => dayKey(e.date) === key).map(e => e.color),
+                  ...calEntries.filter(c => c.date === key).map(c => c.color),
+                ])).slice(0, 4);
+                return (
+                  <button key={d} className={"cal-cell" + (key === pubToday ? " today" : "") + (hol ? " cal-holiday" : "") + (pubDay === key ? " cal-sel" : "")}
+                    onClick={() => setPubDay(pubDay === key ? null : key)}>
+                    {d}
+                    <span className="cal-dots">{colors.map(c => <i key={c} style={{ background: c }} />)}</span>
+                  </button>
+                );
+              })}
+            </div>
+            <div className="row" style={{ gap: 10, flexWrap: "wrap", marginTop: 10 }}>
+              {db.staff.map((s, i) => (
+                <span key={s.id} className="muted" style={{ fontSize: ".82em" }}>
+                  <i className="pdot" style={{ background: s.color || STAFF_COLORS[i % STAFF_COLORS.length] }} />{s.firstName} {s.lastName}
+                </span>
+              ))}
+              <span className="muted" style={{ fontSize: ".82em" }}><i className="pdot" style={{ background: "#ff375f" }} />วันหยุด</span>
+            </div>
+          </div>
+          <div>
+            <h4>⏭️ ภารกิจและวันหยุด 7 วันข้างหน้า</h4>
+            <div style={{ display: "grid", gap: 8 }}>
+              {upcoming.map((e, i) => (
+                <div key={i} className="day-bar" style={{ borderLeftColor: e.color }}>
+                  <strong style={{ fontSize: ".92em" }}>{e.title}</strong>
+                  <span className="muted" style={{ fontSize: ".82em" }}>
+                    {new Date(e.date).toLocaleDateString("th-TH", { day: "numeric", month: "short" })}
+                    {e.kind === "holiday" ? " • วันหยุด" : e.kind === "unit" ? " • งานหน่วย" : e.kind === "other" ? " • กิจกรรม" : ""}
+                    {e.time ? ` • ${new Date(e.time).toTimeString().slice(0, 5)} น.` : ""}
+                    {e.persons.length ? ` • ${e.persons.join(", ")}` : ""}
+                  </span>
+                </div>
+              ))}
+              {upcoming.length === 0 && <p className="muted">ช่วงนี้หน่วยยังไม่มีภารกิจค้าง — พร้อมรับคำขอใหม่เต็มกำลัง</p>}
+            </div>
           </div>
         </div>
-        <div className="marquee" title="งานโสตทัศนูปกรณ์">
-          <div className="marquee-track marquee-slow">
-            <span className="marquee-label">🎧 งานโสตทัศนูปกรณ์:</span>
-            {cfg.avServices.map(s => <span key={s} className="chip">{s}</span>)}
-            <span className="marquee-label">🎧 งานโสตทัศนูปกรณ์:</span>
-            {cfg.avServices.map(s => <span key={"b" + s} className="chip">{s}</span>)}
+        {pubDay && (
+          <div style={{ marginTop: 14, display: "grid", gap: 8 }}>
+            <div className="row" style={{ justifyContent: "space-between", flexWrap: "wrap" }}>
+              <strong>{new Date(pubDay + "T00:00:00").toLocaleDateString("th-TH", { weekday: "long", day: "numeric", month: "long", year: "numeric" })}</strong>
+              <button className="btn" onClick={() => setPubDay(null)}>ปิด</button>
+            </div>
+            {pubDayItems.map((it, i) => (
+              <div key={i} className="day-bar" style={{ borderLeftColor: it.color }}>
+                <strong style={{ fontSize: ".92em" }}>{it.title}</strong>
+                <span className="muted" style={{ fontSize: ".82em" }}>{it.sub}{it.persons.length ? ` • ${it.persons.join(", ")}` : ""}</span>
+              </div>
+            ))}
+            {pubDayItems.length === 0 && <p className="muted">ไม่มีรายการในวันนี้</p>}
           </div>
-        </div>
-        <p className="muted" style={{ textAlign: "center" }}>{cfg.note}</p>
+        )}
       </section>
 
       <section className="card">
@@ -430,57 +500,6 @@ export default function Login({ db, update, onLoggedIn, onLoginFail }: Props) {
             ))}
           </div>
         )}
-      </section>
-
-      <section className="card">
-        <h2>🗓️ ปฏิทินการปฏิบัติงานของหน่วย</h2>
-        <p className="muted">ดูภารกิจที่สมาชิกหน่วยกำลังรับผิดชอบอยู่ก่อนยื่นคำขอใช้บริการ — จุดสีคือสีประจำตัวของแต่ละคน</p>
-        <div className="pub-cal" style={{ marginTop: 12 }}>
-          <div>
-            <div className="row" style={{ justifyContent: "space-between" }}>
-              <strong>{new Date(pubCur.y, pubCur.m, 1).toLocaleDateString("th-TH", { month: "long", year: "numeric" })}</strong>
-              <span className="row">
-                <button className="icon-btn" onClick={() => setPubCur(c => ({ y: c.m === 0 ? c.y - 1 : c.y, m: c.m === 0 ? 11 : c.m - 1 }))}>‹</button>
-                <button className="icon-btn" onClick={() => { const d = new Date(); setPubCur({ y: d.getFullYear(), m: d.getMonth() }); }}>•</button>
-                <button className="icon-btn" onClick={() => setPubCur(c => ({ y: c.m === 11 ? c.y + 1 : c.y, m: c.m === 11 ? 0 : c.m + 1 }))}>›</button>
-              </span>
-            </div>
-            <div style={{ display: "grid", gridTemplateColumns: "repeat(7, 1fr)", gap: 6, marginTop: 10 }}>
-              {["อา", "จ", "อ", "พ", "พฤ", "ศ", "ส"].map(d => <div key={d} className="muted" style={{ textAlign: "center", fontSize: ".78em" }}>{d}</div>)}
-              {pubCells.map((d, i) => d === null ? <div key={"e" + i} /> : (
-                <div key={d} className={"cal-cell" + (dayKey(new Date(pubCur.y, pubCur.m, d).toISOString()) === pubToday ? " today" : "")} style={{ cursor: "default" }}>
-                  {d}
-                  <span className="cal-dots">
-                    {Array.from(new Set(pubEvents.filter(e => dayKey(e.date) === `${pubPrefix}-${String(d).padStart(2, "0")}`).map(e => e.color))).slice(0, 4).map(c => <i key={c} style={{ background: c }} />)}
-                  </span>
-                </div>
-              ))}
-            </div>
-            <div className="row" style={{ gap: 10, flexWrap: "wrap", marginTop: 10 }}>
-              {db.staff.map((s, i) => (
-                <span key={s.id} className="muted" style={{ fontSize: ".82em" }}>
-                  <i className="pdot" style={{ background: s.color || STAFF_COLORS[i % STAFF_COLORS.length] }} />{s.firstName} {s.lastName}
-                </span>
-              ))}
-            </div>
-          </div>
-          <div>
-            <h4>⏭️ ภารกิจ 7 วันข้างหน้า</h4>
-            <div style={{ display: "grid", gap: 8 }}>
-              {upcoming.map((e, i) => (
-                <div key={i} className="day-bar" style={{ borderLeftColor: e.color }}>
-                  <strong style={{ fontSize: ".92em" }}>{e.title}</strong>
-                  <span className="muted" style={{ fontSize: ".82em" }}>
-                    {new Date(e.date).toLocaleDateString("th-TH", { day: "numeric", month: "short" })}
-                    {e.time ? ` • ${new Date(e.time).toTimeString().slice(0, 5)} น.` : ""}
-                    {e.persons.length ? ` • ${e.persons.join(", ")}` : ""}
-                  </span>
-                </div>
-              ))}
-              {upcoming.length === 0 && <p className="muted">ช่วงนี้หน่วยยังไม่มีภารกิจค้าง — พร้อมรับคำขอใหม่เต็มกำลัง</p>}
-            </div>
-          </div>
-        </div>
       </section>
 
       {(reqOpen || reqDone) && (
@@ -655,9 +674,36 @@ export default function Login({ db, update, onLoggedIn, onLoginFail }: Props) {
         </div>
       )}
 
+      <section className="portal-pillars">
+        <div className="card"><div style={{ fontSize: "1.8rem" }}>🎯</div><strong>คุณภาพระดับวิชาชีพ</strong><span className="muted">อุปกรณ์มาตรฐานอุตสาหกรรม ทีมงานเชี่ยวชาญ</span></div>
+        <div className="card"><div style={{ fontSize: "1.8rem" }}>⏱️</div><strong>ส่งมอบตรงเวลา</strong><span className="muted">วางแผนการผลิตชัดเจน ติดตามสถานะได้ทุกขั้น</span></div>
+        <div className="card"><div style={{ fontSize: "1.8rem" }}>🤝</div><strong>บริการด้วยใจ</strong><span className="muted">พร้อมสนับสนุนทุกหน่วยงานในคณะ</span></div>
+      </section>
+
+      <section className="card portal-services">
+        <h2>🎬 การให้บริการ</h2>
+        <div className="marquee" title="งานสื่อมัลติมีเดีย">
+          <div className="marquee-track">
+            <span className="marquee-label">🎬 งานสื่อมัลติมีเดีย:</span>
+            {cfg.mmServices.map(s => <span key={s} className="chip">{s}</span>)}
+            <span className="marquee-label">🎬 งานสื่อมัลติมีเดีย:</span>
+            {cfg.mmServices.map(s => <span key={"b" + s} className="chip">{s}</span>)}
+          </div>
+        </div>
+        <div className="marquee" title="งานโสตทัศนูปกรณ์">
+          <div className="marquee-track marquee-slow">
+            <span className="marquee-label">🎧 งานโสตทัศนูปกรณ์:</span>
+            {cfg.avServices.map(s => <span key={s} className="chip">{s}</span>)}
+            <span className="marquee-label">🎧 งานโสตทัศนูปกรณ์:</span>
+            {cfg.avServices.map(s => <span key={"b" + s} className="chip">{s}</span>)}
+          </div>
+        </div>
+        <p className="muted" style={{ textAlign: "center" }}>{cfg.note}</p>
+      </section>
+
       <footer className="portal-foot muted">
         © 2569 หน่วยพัฒนาสื่อมัลติมีเดีย คณะทันตแพทยศาสตร์ ม.อ. • ระบบบริหารงานภายในและบริการสื่อครบวงจร
-        <br />Design by Thannathon Wongsuwan Version 1.0
+        <br />Design by Thannathon Wongsuwan Version Version 1.0.0
       </footer>
 
       {lightbox && (

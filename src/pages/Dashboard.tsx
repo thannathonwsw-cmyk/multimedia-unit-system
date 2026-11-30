@@ -14,20 +14,20 @@ export function computeAlerts(db: DB): AlertItem[] {
     if (["เสร็จสิ้น", "ยกเลิก"].includes(r.status)) continue;
     if (!r.dueAt) continue;
     const t = new Date(r.dueAt).getTime();
-    if (t < now) out.push({ icon: "🔴", text: `เลยกำหนดส่ง: ${r.title}`, sub: `กำหนด ${fmtDateTime(r.dueAt)} • สถานะ ${r.status}`, persons: names(r), tab: "requests", id: r.id , level: "over"});
-    else if (t - now < week) out.push({ icon: "🟠", text: `ครบกำหนดใน ${Math.max(1, Math.ceil((t - now) / 86400000))} วัน: ${r.title}`, sub: `กำหนด ${fmtDateTime(r.dueAt)} • สถานะ ${r.status}`, persons: names(r), tab: "requests", id: r.id , level: "warn"});
+    if (t < now) out.push({ icon: "🔴", text: `เลยกำหนดส่ง: ${r.title}`, sub: `กำหนด ${fmtDateTime(r.dueAt)} • สถานะ ${r.status}`, persons: names(r), tab: "requests", id: r.id, level: "over" });
+    else if (t - now < week) out.push({ icon: "🟠", text: `ครบกำหนดใน ${Math.max(1, Math.ceil((t - now) / 86400000))} วัน: ${r.title}`, sub: `กำหนด ${fmtDateTime(r.dueAt)} • สถานะ ${r.status}`, persons: names(r), tab: "requests", id: r.id, level: "warn" });
   }
   for (const a of db.assets) for (const b of (a.borrows ?? [])) {
     if (b.returnedAt || !b.dueAt) continue;
     const t = new Date(b.dueAt).getTime();
-          if (t < now) out.push({ icon: "🔴", text: `คืนเกินกำหนด: ${a.name}`, sub: `ผู้ยืม ${b.borrower} • กำหนด ${fmtDateTime(b.dueAt)}`, persons: [b.borrower], tab: "assets", id: a.id , level: "over" });
-          else if (t - now < week) out.push({ icon: "🟠", text: `ครบกำหนดคืนใน ${Math.max(1, Math.ceil((t - now) / 86400000))} วัน: ${a.name}`, sub: `ผู้ยืม ${b.borrower}`, persons: [b.borrower], tab: "assets", id: a.id , level: "warn" });
+    if (t < now) out.push({ icon: "🔴", text: `คืนเกินกำหนด: ${a.name}`, sub: `ผู้ยืม ${b.borrower} • กำหนด ${fmtDateTime(b.dueAt)}`, persons: [b.borrower], tab: "assets", id: a.id, level: "over" });
+    else if (t - now < week) out.push({ icon: "🟠", text: `ครบกำหนดคืนใน ${Math.max(1, Math.ceil((t - now) / 86400000))} วัน: ${a.name}`, sub: `ผู้ยืม ${b.borrower}`, persons: [b.borrower], tab: "assets", id: a.id, level: "warn" });
   }
-    for (const i of (db.inquiries ?? [])) {
-    if (!i.done) out.push({ icon: "🔵", text: `ข้อความสอบถามใหม่: ${i.name || "ไม่ระบุชื่อ"} (${i.phone})`, sub: String(i.message).slice(0, 80), persons: [], level: "info", tab: "dashboard" });
-  }
-    for (const a of db.assets) for (const b of (a.borrows ?? [])) {
+  for (const a of db.assets) for (const b of (a.borrows ?? [])) {
     if (!b.returnedAt && b.state === "pending") out.push({ icon: "🟠", text: `คำขอยืมรอยืนยัน: ${a.name}`, sub: `ผู้ยืม ${b.borrower} • ยื่น ${fmtDateTime(b.borrowAt)}`, persons: [b.borrower], level: "warn", tab: "assets", id: a.id });
+  }
+  for (const i of (db.inquiries ?? [])) {
+    if (!i.done) out.push({ icon: "🔵", text: `ข้อความสอบถามใหม่: ${i.name || "ไม่ระบุชื่อ"} (${i.phone})`, sub: String(i.message).slice(0, 80), persons: [], level: "info", tab: "dashboard" });
   }
   return out;
 }
@@ -36,15 +36,15 @@ type Ev = { id: string; kind: string; title: string; date: string; from?: string
 type Props = { db: DB; session: Session; goTab: (t: string) => void; mine?: boolean; update: (fn: (d: DB) => DB, audit?: any) => void };
 
 export default function Dashboard({ db, session, goTab, mine, update }: Props) {
-    const [cursor, setCursor] = useState(() => { const d = new Date(); return { y: d.getFullYear(), m: d.getMonth() }; });
+  const [cursor, setCursor] = useState(() => { const d = new Date(); return { y: d.getFullYear(), m: d.getMonth() }; });
   const [dayView, setDayView] = useState<string | null>(null);
-    const [detail, setDetail] = useState<string | null>(null);
+  const [detail, setDetail] = useState<string | null>(null);
 
   const staffNames = useMemo(() => db.staff.map(s => `${s.firstName} ${s.lastName}`), [db.staff]);
   const colorOf = (name?: string) => {
-    if (!name) return "#94a3b8";
+    if (!name) return "#98a2b3";
     const i = staffNames.indexOf(name);
-    return i < 0 ? "#94a3b8" : (db.staff[i].color || STAFF_COLORS[i % STAFF_COLORS.length]);
+    return i < 0 ? "#98a2b3" : (db.staff[i].color || STAFF_COLORS[i % STAFF_COLORS.length]);
   };
   const myName = useMemo(() => {
     const s = db.staff.find(st => st.username && st.username === session.username);
@@ -71,6 +71,14 @@ export default function Dashboard({ db, session, goTab, mine, update }: Props) {
       if (!b.dueAt || b.returnedAt) continue;
       evs.push({ id: "b" + b.id, kind: "กำหนดคืน", title: a.name, date: b.dueAt, from: b.dueAt, persons: [b.borrower], color: colorOf(b.borrower) });
     }
+    for (const e of ((db.portal as any)?.events ?? [])) {
+      const s = new Date(e.date + "T00:00:00");
+      const en = e.endDate ? new Date(e.endDate + "T00:00:00") : s;
+      for (let d = new Date(s); d <= en; d.setDate(d.getDate() + 1)) {
+        const k = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+        evs.push({ id: "pe" + e.id + k, kind: e.kind === "holiday" ? "วันหยุด" : e.kind === "unit" ? "งานหน่วย" : "กิจกรรม", title: e.title, date: d.toISOString(), persons: [], color: e.kind === "holiday" ? "#ff375f" : e.kind === "unit" ? "#0a84ff" : "#30d158" });
+      }
+    }
     return evs;
   }, [db, staffNames]);
 
@@ -80,7 +88,7 @@ export default function Dashboard({ db, session, goTab, mine, update }: Props) {
   const hhmm = (iso?: string) => (iso ? new Date(iso).toTimeString().slice(0, 5) : "");
 
   const first = new Date(cursor.y, cursor.m, 1);
-  const startIdx = (first.getDay() + 6) % 7;
+  const startIdx = first.getDay();
   const daysIn = new Date(cursor.y, cursor.m + 1, 0).getDate();
   const cells: (number | null)[] = [...Array(startIdx).fill(null), ...Array.from({ length: daysIn }, (_, i) => i + 1)];
   const monthPrefix = `${cursor.y}-${String(cursor.m + 1).padStart(2, "0")}`;
@@ -96,13 +104,14 @@ export default function Dashboard({ db, session, goTab, mine, update }: Props) {
   const onLoan = db.assets.filter(a => (a.borrows ?? []).some((b: any) => !b.returnedAt)).length;
   const loanOver = db.assets.reduce((n, a) => n + (a.borrows ?? []).filter((b: any) => !b.returnedAt && b.dueAt && new Date(b.dueAt).getTime() < now).length, 0);
   const published = db.portfolio.filter(p => p.status === "เผยแพร่").length;
-    const statDefs = [
-    { key: "ongoing", n: ongoing.length, label: "งานค้างดำเนินการ", c: "#6d8bff" },
-    { key: "due7", n: due7, label: "ครบกำหนดใน 7 วัน", c: "#f59e0b" },
-    { key: "overdue", n: overdue, label: "เลยกำหนดส่ง", c: "#ef4444" },
-    { key: "onloan", n: onLoan, label: "อุปกรณ์ถูกยืมอยู่", c: "#6d8bff" },
-    { key: "loanover", n: loanOver, label: "คืนเกินกำหนด", c: "#ef4444" },
-    { key: "published", n: published, label: "ผลงานเผยแพร่", c: "#a06bff" },
+
+  const statDefs = [
+    { key: "ongoing", n: ongoing.length, label: "งานค้างดำเนินการ", c: "#0a84ff" },
+    { key: "due7", n: due7, label: "ครบกำหนดใน 7 วัน", c: "#ff9f0a" },
+    { key: "overdue", n: overdue, label: "เลยกำหนดส่ง", c: "#ff453a" },
+    { key: "onloan", n: onLoan, label: "อุปกรณ์ถูกยืมอยู่", c: "#0a84ff" },
+    { key: "loanover", n: loanOver, label: "คืนเกินกำหนด", c: "#ff453a" },
+    { key: "published", n: published, label: "ผลงานเผยแพร่", c: "#bf5af2" },
   ];
   const nowT = Date.now();
   const openReq = (r: Row) => ({ id: r.id, title: r.title, sub: `กำหนด ${r.dueAt ? fmtDateTime(r.dueAt) : "-"} • สถานะ ${r.status}`, tab: "requests", persons: namesOf(r) });
@@ -114,6 +123,7 @@ export default function Dashboard({ db, session, goTab, mine, update }: Props) {
     : detail === "loanover" ? db.assets.flatMap(a => (a.borrows ?? []).filter((b: any) => !b.returnedAt && b.dueAt && new Date(b.dueAt).getTime() < nowT).map((b: any) => ({ id: a.id, title: a.name, sub: `ผู้ยืม ${b.borrower} • กำหนดคืน ${fmtDateTime(b.dueAt)}`, tab: "assets", persons: [b.borrower] as string[] })))
     : detail === "published" ? db.portfolio.filter(p => p.status === "เผยแพร่").map(p => ({ id: p.id, title: p.title, sub: p.finishedAt ? fmtDateTime(p.finishedAt) : "-", tab: "portfolio", persons: [] as string[] }))
     : [];
+
   const monthLabel = new Date(cursor.y, cursor.m, 1).toLocaleDateString("th-TH", { month: "long", year: "numeric" });
   const thDate = (key: string) => new Date(key + "T00:00:00").toLocaleDateString("th-TH", { weekday: "long", day: "numeric", month: "long", year: "numeric" });
 
@@ -232,7 +242,7 @@ export default function Dashboard({ db, session, goTab, mine, update }: Props) {
             <h3>🔔 การแจ้งเตือน ({alerts.length})</h3>
             <div style={{ display: "grid", gap: 8 }}>
               {alerts.map((a, i) => (
-                <div key={i} className="day-bar alert-click" style={{ borderLeftColor: a.icon === "🔴" ? "#ef4444" : "#f59e0b" }}
+                <div key={i} className="day-bar alert-click" style={{ borderLeftColor: a.icon === "🔴" ? "#ff453a" : a.icon === "🔵" ? "#0a84ff" : "#ff9f0a" }}
                   title="คลิกเพื่อเปิดหน้างานนี้" onClick={() => a.tab && goTab(a.tab)}>
                   <div>{a.icon} <strong>{a.text}</strong></div>
                   <div className="muted" style={{ fontSize: ".85em" }}>{a.sub}</div>
@@ -247,7 +257,7 @@ export default function Dashboard({ db, session, goTab, mine, update }: Props) {
             <h3>💬 สอบถามจากภายนอก ({(db.inquiries ?? []).filter(i => !i.done).length})</h3>
             <div style={{ display: "grid", gap: 8 }}>
               {(db.inquiries ?? []).filter(i => !i.done).slice(0, 5).map(i => (
-                <div key={i.id} className="day-bar" style={{ borderLeftColor: "#06b6d4" }}>
+                <div key={i.id} className="day-bar" style={{ borderLeftColor: "#5ac8fa" }}>
                   <div className="row" style={{ justifyContent: "space-between", flexWrap: "wrap" }}>
                     <strong>{i.name || "ไม่ระบุชื่อ"} • {i.phone}</strong>
                     <button className="btn" onClick={() => update(d => ({ ...d, inquiries: (d.inquiries ?? []).map(x => (x.id === i.id ? { ...x, done: true } : x)) }), { action: "ปิดข้อความสอบถาม", entity: "inquiries", summary: i.phone })}>จัดการแล้ว</button>
@@ -281,7 +291,7 @@ export default function Dashboard({ db, session, goTab, mine, update }: Props) {
             <h3>🕘 กิจกรรมล่าสุด</h3>
             <div style={{ display: "grid", gap: 6 }}>
               {db.audit.slice().sort((a, b) => String(b.at ?? "").localeCompare(String(a.at ?? ""))).slice(0, 6).map(a => (
-                <div key={a.id} className="day-bar" style={{ borderLeftColor: "#6d8bff" }}>
+                <div key={a.id} className="day-bar" style={{ borderLeftColor: "#0a84ff" }}>
                   <strong>{a.action}</strong>
                   <div className="muted" style={{ fontSize: ".85em" }}>{fmtDateTime(a.at)} • {a.username} • {a.summary ?? ""}</div>
                 </div>

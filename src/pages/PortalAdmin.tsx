@@ -32,8 +32,10 @@ export default function PortalAdmin({ db, update }: Props) {
   const [newMM, setNewMM] = useState("");
   const [newAV, setNewAV] = useState("");
   const [busyImg, setBusyImg] = useState(false);
+  const [newEv, setNewEv] = useState({ title: "", date: "", endDate: "", kind: "holiday" as "holiday" | "unit" | "other" });
 
   const slides: any[] = Array.isArray(draft.slides) ? draft.slides : [];
+  const evs: any[] = Array.isArray((draft as any).events) ? (draft as any).events : [];
   const setSlides = (s: any[]) => setDraft({ ...draft, slides: s });
 
   const save = () => {
@@ -125,6 +127,38 @@ export default function PortalAdmin({ db, update }: Props) {
             </div>
           ))}
           {slides.length === 0 && <p className="muted">ยังไม่มีภาพ — หน้าสาธารณะจะแสดงคอลลาจตราหน่วยแทนอัตโนมัติ</p>}
+        </div>
+      </div>
+
+      <div className="card">
+        <h3>🗓️ ปฏิทินสาธารณะ: วันหยุดและกิจกรรมหน่วย</h3>
+        <p className="muted">วันหยุดราชการใส่ไว้ให้เบื้องต้น — โปรดเทียบประกาศราชการประจำปี (เฉพาะวันจันทรคติ) แล้วแก้/ลบ/เพิ่มได้ที่นี่ • ช่วงวันใช้ endDate สำหรับวันหยุดต่อเนื่อง</p>
+        <div style={{ display: "grid", gridTemplateColumns: "2fr 1fr 1fr 1fr", gap: 8, marginTop: 8 }}>
+          <input placeholder="ชื่อวันหยุด / กิจกรรม" value={newEv.title} onChange={e => setNewEv({ ...newEv, title: e.target.value })} />
+          <input type="date" value={newEv.date} onChange={e => setNewEv({ ...newEv, date: e.target.value })} />
+          <input type="date" value={newEv.endDate} onChange={e => setNewEv({ ...newEv, endDate: e.target.value })} />
+          <select value={newEv.kind} onChange={e => setNewEv({ ...newEv, kind: e.target.value as any })}>
+            <option value="holiday">วันหยุด</option>
+            <option value="unit">งานหน่วย</option>
+            <option value="other">กิจกรรมอื่น</option>
+          </select>
+        </div>
+        <button className="btn" style={{ marginTop: 8 }} onClick={() => {
+          if (!newEv.title.trim() || !newEv.date) { alert("กรอกชื่อและวันที่เริ่มต้น"); return; }
+          setDraft({ ...draft, events: [...evs, { id: uid(), title: newEv.title.trim(), date: newEv.date, endDate: newEv.endDate || undefined, kind: newEv.kind }] } as any);
+          setNewEv({ title: "", date: "", endDate: "", kind: "holiday" });
+        }}>+ เพิ่มลงปฏิทิน</button>
+        <div style={{ display: "grid", gap: 6, marginTop: 12 }}>
+          {evs.slice().sort((a, b) => String(a.date).localeCompare(String(b.date))).map(e => (
+            <div key={e.id} className="row" style={{ gap: 8, justifyContent: "space-between" }}>
+              <span className="badge" style={{ color: e.kind === "holiday" ? "#ff375f" : e.kind === "unit" ? "#0a84ff" : "#30d158" }}>
+                {e.kind === "holiday" ? "วันหยุด" : e.kind === "unit" ? "งานหน่วย" : "กิจกรรม"}
+              </span>
+              <span style={{ flex: 1 }}>{e.title}</span>
+              <span className="muted" style={{ fontSize: ".82em" }}>{e.date}{e.endDate ? ` → ${e.endDate}` : ""}</span>
+              <button className="btn danger" onClick={() => setDraft({ ...draft, events: evs.filter(x => x.id !== e.id) } as any)}>ลบ</button>
+            </div>
+          ))}
         </div>
       </div>
 
