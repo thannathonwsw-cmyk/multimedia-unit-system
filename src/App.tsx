@@ -49,6 +49,13 @@ export default function App() {
   const [customUrl, setCustomUrl] = useState<string | null>(null);
   const setPrefs = (p: Partial<Prefs>) => setPrefsState(s => ({ ...s, ...p }));
   useEffect(() => { applyPrefs(prefs); savePrefs(prefs); }, [prefs]);
+    useEffect(() => {
+    const px = `${Math.round(15 * prefs.fontScale * 10) / 10}px`;
+    document.documentElement.style.fontSize = px;
+    document.body.style.fontSize = px;
+    const r = document.getElementById("root");
+    if (r) r.style.fontSize = px;
+  }, [prefs.fontScale]);
   useEffect(() => {
     let alive = true;
     if (prefs.bg === "custom") {

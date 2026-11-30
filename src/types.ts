@@ -65,12 +65,14 @@ export const WORK_TYPES = ["ถ่ายภาพ", "ถ่ายวิดีโ
 export const WORK_CATEGORIES = ["ถ่ายทำ", "ตัดต่อ", "โมชันกราฟิก", "บันทึกเสียง", "ออกแบบกราฟิก", "ประชุม/ประสานงาน", "จัดเตรียมอุปกรณ์", "ส่งมอบงาน", "อื่น ๆ"];
 export const PORTFOLIO_CATEGORIES = ["ประชาสัมพันธ์", "อบรม/สอน", "พิธีการ", "แนะนำหน่วยงาน", "สัมภาษณ์", "โมชันกราฟิก", "อื่น ๆ"];
 
+export interface PortalSlide { id: string; title: string; tag: string; date: string; image: string }
 export interface PortalCfg {
   heroTitle: string;
   motto: string;
   note: string;
   mmServices: string[];
   avServices: string[];
+  slides: PortalSlide[];
 }
 export const defaultPortal = (): PortalCfg => ({
   heroTitle: "สร้างสรรค์สื่ออย่างมืออาชีพ\nด้วยเทคโนโลยีทันสมัยและใจรักบริการ",
@@ -98,6 +100,7 @@ export const defaultPortal = (): PortalCfg => ({
     "ขอใช้บริการโปรเจคเตอร์",
     "ขอใช้บริการเปิดปิดอุปกรณ์โสตฯ",
   ],
+  slides: [],
 });
 
 export interface Inquiry { id: string; createdAt: string; name?: string; phone: string; message: string; done?: boolean }

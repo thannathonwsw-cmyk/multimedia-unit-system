@@ -1,5 +1,5 @@
-import React, { useState } from "react";
-import { DB, Row, uid, nowISO, defaultPortal } from "../types";
+import React, { useEffect, useMemo, useState } from "react";
+import { DB, Row, uid, nowISO, defaultPortal, STAFF_COLORS } from "../types";
 import { hashPassword, verifyPassword } from "../lib/auth";
 import { bridgeEnabled } from "../lib/bridge";
 import { pullDB } from "../lib/filen";
@@ -19,13 +19,14 @@ type Props = {
 const nowLocal = () => { const d = new Date(); d.setMinutes(d.getMinutes() - d.getTimezoneOffset()); return d.toISOString().slice(0, 16); };
 const toISO = (v: string) => (v ? new Date(v).toISOString() : undefined);
 const STATUS_COLOR: Record<string, string> = {
-  "ใหม่": "#6d8bff", "รับเรื่องแล้ว": "#06b6d4", "กำลังดำเนินการ": "#f59e0b",
-  "รอข้อมูลเพิ่มเติม": "#a06bff", "รอตรวจงาน": "#f97316", "เสร็จสิ้น": "#22c55e", "ยกเลิก": "#94a3b8",
+  "ใหม่": "#0a84ff", "รับเรื่องแล้ว": "#5ac8fa", "กำลังดำเนินการ": "#ff9f0a",
+  "รอข้อมูลเพิ่มเติม": "#bf5af2", "รอตรวจงาน": "#ff9f0a", "เสร็จสิ้น": "#30d158", "ยกเลิก": "#98a2b3",
 };
 
 export default function Login({ db, update, onLoggedIn, onLoginFail }: Props) {
   const setup = (db.users ?? []).length === 0;
   const cfg = { ...defaultPortal(), ...(db.portal ?? {}) };
+  const slides: any[] = Array.isArray(cfg.slides) ? cfg.slides : [];
   const [mode, setMode] = useState<"portal" | "staff">("portal");
 
   const [username, setUsername] = useState("");
@@ -48,13 +49,63 @@ export default function Login({ db, update, onLoggedIn, onLoginFail }: Props) {
   const [catF, setCatF] = useState("");
   const [bw, setBw] = useState({ borrower: "", dept: "", contact: "", borrowAt: nowLocal(), dueAt: "" });
   const [bwDone, setBwDone] = useState<string | null>(null);
-    const [trackOpen, setTrackOpen] = useState(false);
+
+  const [trackOpen, setTrackOpen] = useState(false);
   const [tk, setTk] = useState({ name: "", dept: "", phone: "" });
   const [trackResults, setTrackResults] = useState<Row[] | null>(null);
   const [trackTotal, setTrackTotal] = useState(0);
   const [inqOpen, setInqOpen] = useState(false);
   const [inq, setInq] = useState({ name: "", phone: "", message: "" });
   const [inqDone, setInqDone] = useState(false);
+
+  const [pScale, setPScale] = useState(1);
+  const [pTheme, setPTheme] = useState<"dark" | "light">(() => (document.documentElement.getAttribute("data-theme") as any) || "dark");
+  const [slideIdx, setSlideIdx] = useState(0);
+  const [lightbox, setLightbox] = useState<any | null>(null);
+  const [pubCur, setPubCur] = useState(() => { const d = new Date(); return { y: d.getFullYear(), m: d.getMonth() }; });
+
+  useEffect(() => {
+    const px = `${Math.round(15 * pScale * 10) / 10}px`;
+    document.documentElement.style.fontSize = px;
+    document.body.style.fontSize = px;
+    const r = document.getElementById("root");
+    if (r) r.style.fontSize = px;
+  }, [pScale]);
+  useEffect(() => { document.documentElement.setAttribute("data-theme", pTheme); }, [pTheme]);
+  useEffect(() => {
+    if (slides.length < 2) return;
+    const t = setInterval(() => setSlideIdx(i => (i + 1) % slides.length), 6000);
+    return () => clearInterval(t);
+  }, [slides.length]);
+
+  const staffNames = useMemo(() => db.staff.map(s => `${s.firstName} ${s.lastName}`), [db.staff]);
+  const colorOf = (name?: string) => {
+    if (!name) return "#98a2b3";
+    const i = staffNames.indexOf(name);
+    return i < 0 ? "#98a2b3" : (db.staff[i].color || STAFF_COLORS[i % STAFF_COLORS.length]);
+  };
+  const pubEvents = useMemo(() => {
+    const evs: { date: string; title: string; persons: string[]; color: string; time?: string }[] = [];
+    for (const r of db.requests) {
+      const persons = [r.assignee1, r.assignee2, r.assignee3].filter(Boolean) as string[];
+      if (r.dueAt && !["เสร็จสิ้น", "ยกเลิก"].includes(r.status)) evs.push({ date: r.dueAt, title: r.title, persons, color: colorOf(persons[0]), time: r.dueAt });
+      if (r.receivedAt) evs.push({ date: r.receivedAt, title: `รับงาน: ${r.title}`, persons, color: colorOf(persons[0]) });
+    }
+    for (const a of db.assets) for (const b of (a.borrows ?? [])) {
+      if (!b.returnedAt && b.dueAt) evs.push({ date: b.dueAt, title: `คืน: ${a.name}`, persons: [b.borrower], color: colorOf(b.borrower), time: b.dueAt });
+    }
+    return evs;
+  }, [db, staffNames]);
+  const dayKey = (iso: string) => { const d = new Date(iso); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; };
+  const pubPrefix = `${pubCur.y}-${String(pubCur.m + 1).padStart(2, "0")}`;
+  const pubFirst = new Date(pubCur.y, pubCur.m, 1);
+  const pubStart = (pubFirst.getDay() + 6) % 7;
+  const pubDays = new Date(pubCur.y, pubCur.m + 1, 0).getDate();
+  const pubCells: (number | null)[] = [...Array(pubStart).fill(null), ...Array.from({ length: pubDays }, (_, i) => i + 1)];
+  const pubToday = dayKey(new Date().toISOString());
+  const upcoming = pubEvents
+    .filter(e => { const t = new Date(e.date).getTime(); const n = Date.now(); return t >= n - 86400000 && t <= n + 7 * 86400000; })
+    .sort((a, b) => a.date.localeCompare(b.date)).slice(0, 6);
 
   const toggle = (list: string[], set: (v: string[]) => void, v: string, max?: number) => {
     if (list.includes(v)) set(list.filter(x => x !== v));
@@ -64,7 +115,7 @@ export default function Login({ db, update, onLoggedIn, onLoginFail }: Props) {
     }
   };
 
-    const SelectBars = ({ title, hint, values, set, options, max, addLabel }: {
+  const SelectBars = ({ title, hint, values, set, options, max, addLabel }: {
     title: string; hint?: string; values: string[]; set: (v: string[]) => void;
     options: string[]; max?: number; addLabel?: string;
   }) => (
@@ -116,7 +167,7 @@ export default function Login({ db, update, onLoggedIn, onLoginFail }: Props) {
     } finally { setBusy(false); }
   }
 
-    function submitPublicRequest() {
+  function submitPublicRequest() {
     if (!rq.requesterName.trim() || !rq.requesterDept.trim() || !rq.phone.trim()) { alert("กรุณากรอก ชื่อผู้รับบริการ หน่วยงาน และเบอร์โทรศัพท์ ให้ครบ"); return; }
     const mm = mmSel.filter(Boolean);
     const av = avSel.filter(Boolean);
@@ -142,7 +193,7 @@ export default function Login({ db, update, onLoggedIn, onLoginFail }: Props) {
     setReqDone(row);
   }
 
-      function doTrack() {
+  function doTrack() {
     const n = tk.name.trim().toLowerCase();
     const dp = tk.dept.trim().toLowerCase();
     const digits = (s: string) => s.replace(/\D/g, "");
@@ -214,7 +265,7 @@ export default function Login({ db, update, onLoggedIn, onLoginFail }: Props) {
     );
   }
 
-    if (mode === "staff") {
+  if (mode === "staff") {
     return (
       <div className="login-wrap page-enter">
         <div className="modal" style={{ maxWidth: 430 }}>
@@ -243,6 +294,10 @@ export default function Login({ db, update, onLoggedIn, onLoginFail }: Props) {
     );
   }
 
+  const mainSlide = slides[slideIdx % Math.max(1, slides.length)];
+  const sideA = slides[(slideIdx + 1) % Math.max(1, slides.length)];
+  const sideB = slides[(slideIdx + 2) % Math.max(1, slides.length)];
+
   return (
     <div className="portal-wrap page-enter">
       <header className="portal-top">
@@ -253,12 +308,59 @@ export default function Login({ db, update, onLoggedIn, onLoginFail }: Props) {
             <div className="muted">คณะทันตแพทยศาสตร์ มหาวิทยาลัยสงขลานครินทร์</div>
           </div>
         </div>
-        <button className="btn" onClick={() => setMode("staff")}>🔐 เจ้าหน้าที่เข้าสู่ระบบ</button>
+        <div className="row" style={{ gap: 6 }}>
+          <button className="icon-btn" title="ลดขนาดตัวอักษร" onClick={() => setPScale(s => Math.max(.8, Math.round((s - .1) * 10) / 10))}>A-</button>
+          <span className="fs-label">{Math.round(pScale * 100)}%</span>
+          <button className="icon-btn" title="เพิ่มขนาดตัวอักษร" onClick={() => setPScale(s => Math.min(1.6, Math.round((s + .1) * 10) / 10))}>A+</button>
+          <button className="icon-btn" title="สลับธีม" onClick={() => setPTheme(t => (t === "dark" ? "light" : "dark"))}>{pTheme === "dark" ? "☀️" : "🌙"}</button>
+          <button className="btn" onClick={() => setMode("staff")}>🔐 เจ้าหน้าที่เข้าสู่ระบบ</button>
+        </div>
       </header>
 
-      <section className="portal-hero">
-        <h1>{cfg.heroTitle.split("\n").map((l, i) => <span key={i}>{l}<br /></span>)}</h1>
-        <p className="portal-motto">{cfg.motto}</p>
+      <section className="portal-hero2">
+        <div className="hero-left">
+          <span className="hero-eyebrow">🎬 Multimedia Development Unit · Dent PSU</span>
+          <h1 className="hero-title">
+            {cfg.heroTitle.split("\n").map((l, i) => (
+              <span key={i} className={i === 1 ? "grad" : ""}>{l}<br /></span>
+            ))}
+          </h1>
+          <p className="hero-motto">{cfg.motto}</p>
+          <div className="hero-cta">
+            <button className="btn primary portal-big" onClick={() => { setReqOpen(true); setReqDone(null); setBorrowOpen(false); setTrackOpen(false); }}>📝 ส่งคำขอใช้บริการ</button>
+            <button className="btn portal-big" onClick={() => { setBorrowOpen(true); setBwDone(null); setPickId(""); setReqOpen(false); setTrackOpen(false); }}>🎒 ยืมอุปกรณ์หน่วย</button>
+            <button className="btn portal-big" onClick={() => { setTrackOpen(true); setTrackResults(null); setReqOpen(false); setBorrowOpen(false); }}>🔍 ติดตามสถานะงาน</button>
+          </div>
+        </div>
+        <div className="hero-right">
+          <div className="collage">
+            <div className="collage-main">
+              {mainSlide?.image
+                ? <img src={mainSlide.image} alt={mainSlide.title || "ภาพกิจกรรมหน่วย"} />
+                : <div className="fallback"><img src={logoUrl} alt="ตราหน่วย" /></div>}
+            </div>
+            <div className="collage-a">
+              {sideA?.image ? <img src={sideA.image} alt={sideA.title || ""} /> : <div className="fb">🎬</div>}
+            </div>
+            <div className="collage-b">
+              {sideB?.image ? <img src={sideB.image} alt={sideB.title || ""} /> : <div className="fb">📸</div>}
+            </div>
+            <div className="collage-badge">✨ บริการด้วยใจ For Everyone</div>
+            {slides.length > 1 && (
+              <div className="collage-nav">
+                <button className="icon-btn" title="ภาพก่อนหน้า" onClick={() => setSlideIdx(i => (i - 1 + slides.length) % slides.length)}>‹</button>
+                <button className="icon-btn" title="ภาพถัดไป" onClick={() => setSlideIdx(i => (i + 1) % slides.length)}>›</button>
+              </div>
+            )}
+          </div>
+          {slides.length > 1 && (
+            <div className="carousel-dots">
+              {slides.map((s, i) => (
+                <button key={s.id} className={i === slideIdx % slides.length ? "on" : ""} title={s.title || `ภาพที่ ${i + 1}`} onClick={() => setSlideIdx(i)} />
+              ))}
+            </div>
+          )}
+        </div>
       </section>
 
       <section className="portal-pillars">
@@ -285,12 +387,81 @@ export default function Login({ db, update, onLoggedIn, onLoginFail }: Props) {
             {cfg.avServices.map(s => <span key={"b" + s} className="chip">{s}</span>)}
           </div>
         </div>
-        <div className="portal-cta">
-          <button className="btn primary portal-big" onClick={() => { setReqOpen(true); setReqDone(null); setBorrowOpen(false); }}>📝 ส่งคำขอใช้บริการ</button>
-          <button className="btn portal-big" onClick={() => { setBorrowOpen(true); setBwDone(null); setPickId(""); setReqOpen(false); }}>🎒 ยืมอุปกรณ์หน่วย</button>
-                  <button className="btn portal-big" onClick={() => { setTrackOpen(true); setTrackResults(null); setReqOpen(false); setBorrowOpen(false); }}>🔍 ติดตามสถานะงาน</button>
-        </div>
         <p className="muted" style={{ textAlign: "center" }}>{cfg.note}</p>
+      </section>
+
+      <section className="card">
+        <div className="row" style={{ justifyContent: "space-between", flexWrap: "wrap" }}>
+          <h2>📸 ผลงานและกิจกรรมของหน่วย</h2>
+          <span className="muted" style={{ fontSize: ".85em" }}>แตะภาพเพื่อขยายดู</span>
+        </div>
+        {slides.length === 0 ? (
+          <p className="muted">ยังไม่มีภาพกิจกรรม — แอดมินเพิ่มภาพได้ที่แท็บ "จัดการหน้าเว็บ" หลังเข้าสู่ระบบ</p>
+        ) : (
+          <div className="show-grid" style={{ marginTop: 12 }}>
+            {slides.map(s => (
+              <button key={s.id} className="show-card" onClick={() => setLightbox(s)}>
+                <img src={s.image} alt={s.title || "ภาพกิจกรรม"} />
+                <div className="show-body">
+                  <span className="badge" style={{ justifySelf: "start" }}>{s.tag || "กิจกรรม"}</span>
+                  <strong>{s.title || "ภาพกิจกรรมหน่วย"}</strong>
+                  <span className="muted" style={{ fontSize: ".82em" }}>{s.date ? new Date(s.date + "T00:00:00").toLocaleDateString("th-TH", { day: "numeric", month: "long", year: "numeric" }) : ""}</span>
+                </div>
+              </button>
+            ))}
+          </div>
+        )}
+      </section>
+
+      <section className="card">
+        <h2>🗓️ ปฏิทินการปฏิบัติงานของหน่วย</h2>
+        <p className="muted">ดูภารกิจที่สมาชิกหน่วยกำลังรับผิดชอบอยู่ก่อนยื่นคำขอใช้บริการ — จุดสีคือสีประจำตัวของแต่ละคน</p>
+        <div className="pub-cal" style={{ marginTop: 12 }}>
+          <div>
+            <div className="row" style={{ justifyContent: "space-between" }}>
+              <strong>{new Date(pubCur.y, pubCur.m, 1).toLocaleDateString("th-TH", { month: "long", year: "numeric" })}</strong>
+              <span className="row">
+                <button className="icon-btn" onClick={() => setPubCur(c => ({ y: c.m === 0 ? c.y - 1 : c.y, m: c.m === 0 ? 11 : c.m - 1 }))}>‹</button>
+                <button className="icon-btn" onClick={() => { const d = new Date(); setPubCur({ y: d.getFullYear(), m: d.getMonth() }); }}>•</button>
+                <button className="icon-btn" onClick={() => setPubCur(c => ({ y: c.m === 11 ? c.y + 1 : c.y, m: c.m === 11 ? 0 : c.m + 1 }))}>›</button>
+              </span>
+            </div>
+            <div style={{ display: "grid", gridTemplateColumns: "repeat(7, 1fr)", gap: 6, marginTop: 10 }}>
+              {["อา", "จ", "อ", "พ", "พฤ", "ศ", "ส"].map(d => <div key={d} className="muted" style={{ textAlign: "center", fontSize: ".78em" }}>{d}</div>)}
+              {pubCells.map((d, i) => d === null ? <div key={"e" + i} /> : (
+                <div key={d} className={"cal-cell" + (dayKey(new Date(pubCur.y, pubCur.m, d).toISOString()) === pubToday ? " today" : "")} style={{ cursor: "default" }}>
+                  {d}
+                  <span className="cal-dots">
+                    {Array.from(new Set(pubEvents.filter(e => dayKey(e.date) === `${pubPrefix}-${String(d).padStart(2, "0")}`).map(e => e.color))).slice(0, 4).map(c => <i key={c} style={{ background: c }} />)}
+                  </span>
+                </div>
+              ))}
+            </div>
+            <div className="row" style={{ gap: 10, flexWrap: "wrap", marginTop: 10 }}>
+              {db.staff.map((s, i) => (
+                <span key={s.id} className="muted" style={{ fontSize: ".82em" }}>
+                  <i className="pdot" style={{ background: s.color || STAFF_COLORS[i % STAFF_COLORS.length] }} />{s.firstName} {s.lastName}
+                </span>
+              ))}
+            </div>
+          </div>
+          <div>
+            <h4>⏭️ ภารกิจ 7 วันข้างหน้า</h4>
+            <div style={{ display: "grid", gap: 8 }}>
+              {upcoming.map((e, i) => (
+                <div key={i} className="day-bar" style={{ borderLeftColor: e.color }}>
+                  <strong style={{ fontSize: ".92em" }}>{e.title}</strong>
+                  <span className="muted" style={{ fontSize: ".82em" }}>
+                    {new Date(e.date).toLocaleDateString("th-TH", { day: "numeric", month: "short" })}
+                    {e.time ? ` • ${new Date(e.time).toTimeString().slice(0, 5)} น.` : ""}
+                    {e.persons.length ? ` • ${e.persons.join(", ")}` : ""}
+                  </span>
+                </div>
+              ))}
+              {upcoming.length === 0 && <p className="muted">ช่วงนี้หน่วยยังไม่มีภารกิจค้าง — พร้อมรับคำขอใหม่เต็มกำลัง</p>}
+            </div>
+          </div>
+        </div>
       </section>
 
       {reqOpen && !reqDone && (
@@ -302,26 +473,17 @@ export default function Login({ db, update, onLoggedIn, onLoginFail }: Props) {
             <label className="muted">หน่วยงาน *<input value={rq.requesterDept} onChange={e => setRq({ ...rq, requesterDept: e.target.value })} /></label>
             <label className="muted" style={{ gridColumn: "1 / -1" }}>เบอร์โทรศัพท์หน่วยงานผู้ขอบริการ *<input value={rq.phone} onChange={e => setRq({ ...rq, phone: e.target.value })} /></label>
           </div>
-
-                    <SelectBars title="รูปแบบการขอรับบริการ: งานสื่อมัลติมีเดีย (เลือกได้มากกว่า 1)"
-            addLabel="+ เพิ่มบริการที่ขอรับ" values={mmSel} set={setMmSel} options={cfg.mmServices} />
-          <SelectBars title="งานสื่อโสตทัศนูปกรณ์ (เลือกได้มากกว่า 1)"
-            addLabel="+ เพิ่มบริการที่ขอรับ" values={avSel} set={setAvSel} options={cfg.avServices} />
-          <SelectBars title="ผู้รับผิดชอบงาน (สูงสุด 3 คน หรือไม่ระบุก็ได้)"
-            hint="หากไม่ระบุ หัวหน้าหน่วยจะเป็นผู้แจกจ่ายงานให้เอง"
-            addLabel="+ เพิ่มผู้รับผิดชอบ" values={asSel} set={setAsSel}
-            options={db.staff.map(s => `${s.firstName} ${s.lastName}`)} max={3} />
-
+          <SelectBars title="รูปแบบการขอรับบริการ: งานสื่อมัลติมีเดีย (เลือกได้มากกว่า 1)" addLabel="+ เพิ่มบริการที่ขอรับ" values={mmSel} set={setMmSel} options={cfg.mmServices} />
+          <SelectBars title="งานสื่อโสตทัศนูปกรณ์ (เลือกได้มากกว่า 1)" addLabel="+ เพิ่มบริการที่ขอรับ" values={avSel} set={setAvSel} options={cfg.avServices} />
+          <SelectBars title="ผู้รับผิดชอบงาน (สูงสุด 3 คน หรือไม่ระบุก็ได้)" hint="หากไม่ระบุ หัวหน้าหน่วยจะเป็นผู้แจกจ่ายงานให้เอง" addLabel="+ เพิ่มผู้รับผิดชอบ" values={asSel} set={setAsSel} options={db.staff.map(s => `${s.firstName} ${s.lastName}`)} max={3} />
           <label className="muted" style={{ display: "grid", gap: 6, marginTop: 12 }}>ข้อมูลรายละเอียดของงาน *
             <textarea rows={4} value={rq.detail} onChange={e => setRq({ ...rq, detail: e.target.value })} />
           </label>
-
           <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr 1fr", gap: 10, marginTop: 10 }}>
             <label className="muted">วันที่ต้องการใช้บริการสื่อฯ / รับชิ้นงาน *<input type="date" value={rq.date} onChange={e => setRq({ ...rq, date: e.target.value })} /></label>
             <label className="muted">เวลาเริ่มต้นที่ต้องการใช้บริการฯ *<input type="time" value={rq.timeFrom} onChange={e => setRq({ ...rq, timeFrom: e.target.value })} /></label>
             <label className="muted">เวลาสิ้นสุดการขอใช้บริการโสตฯ<input type="time" value={rq.timeTo} onChange={e => setRq({ ...rq, timeTo: e.target.value })} /></label>
           </div>
-
           <div className="row" style={{ marginTop: 12 }}>
             <button className="btn primary portal-big" onClick={submitPublicRequest}>ส่งคำขอ</button>
             <button className="btn" onClick={() => setReqOpen(false)}>ยกเลิก</button>
@@ -330,7 +492,7 @@ export default function Login({ db, update, onLoggedIn, onLoginFail }: Props) {
       )}
 
       {reqDone && (
-        <section className="card" style={{ borderColor: "#22c55e" }}>
+        <section className="card" style={{ borderColor: "#30d158" }}>
           <h3>✅ ส่งคำขอเรียบร้อย</h3>
           <p>หมายเลขคำขอ: <strong>#{reqDone.id.slice(0, 4).toUpperCase()}</strong> • {reqDone.title}</p>
           <p className="muted">หน่วยพัฒนาสื่อมัลติมีเดียได้รับคำขอของคุณแล้ว และจะติดต่อกลับตามเบอร์ที่ระบุไว้</p>
@@ -341,7 +503,53 @@ export default function Login({ db, update, onLoggedIn, onLoginFail }: Props) {
         </section>
       )}
 
-            {trackOpen && trackResults === null && (
+      {borrowOpen && !bwDone && (
+        <section className="card">
+          <h3>🎒 ยืมอุปกรณ์หน่วย</h3>
+          <p className="muted">เลือกอุปกรณ์ที่ "พร้อมให้ยืม" แล้วกรอกข้อมูลการยืม — คำขอจะเข้าคิวให้เจ้าหน้าที่ตรวจสภาพและยืนยัน</p>
+          <div className="row" style={{ gap: 8, flexWrap: "wrap" }}>
+            <button className={catF === "" ? "btn primary" : "btn"} onClick={() => setCatF("")}>ทั้งหมด</button>
+            {cats.map(c => <button key={c} className={catF === c ? "btn primary" : "btn"} onClick={() => setCatF(c)}>{c}</button>)}
+          </div>
+          <div className="portal-assets">
+            {shownAssets.map(a => (
+              <button key={a.id} className={"portal-asset" + (pickId === a.id ? " on" : "")} onClick={() => setPickId(a.id)}>
+                <strong>{a.name}</strong>
+                <span className="muted">{a.assetCode || "-"} • หมวด {a.category || "อื่น ๆ"}</span>
+                <span style={{ color: "#30d158", fontSize: ".85em" }}>● พร้อมให้ยืม</span>
+              </button>
+            ))}
+            {shownAssets.length === 0 && <p className="muted">ไม่มีอุปกรณ์พร้อมให้ยืมในหมวดนี้</p>}
+          </div>
+          {pickId && (
+            <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 10, marginTop: 10 }}>
+              <label className="muted">ชื่อ-นามสกุล ผู้ยืม *<input value={bw.borrower} onChange={e => setBw({ ...bw, borrower: e.target.value })} /></label>
+              <label className="muted">หน่วยงาน / องค์กร *<input value={bw.dept} onChange={e => setBw({ ...bw, dept: e.target.value })} /></label>
+              <label className="muted">โทรศัพท์ ติดต่อกลับ<input value={bw.contact} onChange={e => setBw({ ...bw, contact: e.target.value })} /></label>
+              <label className="muted">วันเวลายืม<input type="datetime-local" value={bw.borrowAt} onChange={e => setBw({ ...bw, borrowAt: e.target.value })} /></label>
+              <label className="muted">กำหนดคืน *<input type="datetime-local" value={bw.dueAt} onChange={e => setBw({ ...bw, dueAt: e.target.value })} /></label>
+            </div>
+          )}
+          <div className="row" style={{ marginTop: 10 }}>
+            <button className="btn primary" onClick={submitBorrow}>ยืนยันการยืม</button>
+            <button className="btn" onClick={() => setBorrowOpen(false)}>ยกเลิก</button>
+          </div>
+        </section>
+      )}
+
+      {bwDone && (
+        <section className="card" style={{ borderColor: "#30d158" }}>
+          <h3>✅ บันทึกการยืมเรียบร้อย</h3>
+          <p>{bwDone}</p>
+          <p className="muted">คำขอยืมถูกส่งเข้าระบบแล้ว — กรุณารอเจ้าหน้าที่ตรวจสอบสภาพอุปกรณ์และกดยืนยันการยืม จึงติดต่อรับอุปกรณ์ได้ที่หน่วยพัฒนาสื่อมัลติมีเดีย</p>
+          <div className="row">
+            <button className="btn" onClick={() => { setBwDone(null); setPickId(""); setBw({ borrower: "", dept: "", contact: "", borrowAt: nowLocal(), dueAt: "" }); }}>ยืมรายการอื่น</button>
+            <button className="btn link" onClick={() => setBwDone(null)}>กลับหน้าหลัก</button>
+          </div>
+        </section>
+      )}
+
+      {trackOpen && trackResults === null && (
         <section className="card">
           <h3>🔍 ติดตามสถานะงาน</h3>
           <p className="muted">กรอกเพียงช่องใดช่องหนึ่งก็ได้ (ชื่อผู้รับบริการ / หน่วยงาน / เบอร์โทรศัพท์) เพื่อค้นหาคำขอของคุณ • แสดงสูงสุด 3 รายการล่าสุด</p>
@@ -365,7 +573,7 @@ export default function Login({ db, update, onLoggedIn, onLoginFail }: Props) {
           </div>
           <div style={{ display: "grid", gap: 10, marginTop: 10 }}>
             {trackResults.map(r => (
-              <div key={r.id} className="day-bar" style={{ borderLeftColor: STATUS_COLOR[r.status] ?? "#6d8bff" }}>
+              <div key={r.id} className="day-bar" style={{ borderLeftColor: STATUS_COLOR[r.status] ?? "#0a84ff" }}>
                 <div className="row" style={{ justifyContent: "space-between", flexWrap: "wrap" }}>
                   <strong>#{String(r.id).slice(0, 4).toUpperCase()} • {r.title}</strong>
                   <Badge>{r.status}</Badge>
@@ -409,62 +617,29 @@ export default function Login({ db, update, onLoggedIn, onLoginFail }: Props) {
       )}
 
       {inqDone && (
-        <section className="card" style={{ borderColor: "#22c55e" }}>
+        <section className="card" style={{ borderColor: "#30d158" }}>
           <h3>✅ รับข้อความแล้ว</h3>
           <p className="muted">เจ้าหน้าที่จะตรวจสอบและติดต่อกลับตามเบอร์ที่ระบุไว้</p>
           <button className="btn link" onClick={() => { setInqDone(false); setInqOpen(false); setTrackOpen(false); setTrackResults(null); }}>กลับหน้าหลัก</button>
         </section>
       )}
 
-      {borrowOpen && !bwDone && (
-        <section className="card">
-          <h3>🎒 ยืมอุปกรณ์หน่วย</h3>
-          <p className="muted">เลือกอุปกรณ์ที่ "พร้อมให้ยืม" แล้วกรอกข้อมูลการยืม — รายการเข้าระบบของหน่วยทันที</p>
-          <div className="row" style={{ gap: 8, flexWrap: "wrap" }}>
-            <button className={catF === "" ? "btn primary" : "btn"} onClick={() => setCatF("")}>ทั้งหมด</button>
-            {cats.map(c => <button key={c} className={catF === c ? "btn primary" : "btn"} onClick={() => setCatF(c)}>{c}</button>)}
-          </div>
-          <div className="portal-assets">
-            {shownAssets.map(a => (
-              <button key={a.id} className={"portal-asset" + (pickId === a.id ? " on" : "")} onClick={() => setPickId(a.id)}>
-                <strong>{a.name}</strong>
-                <span className="muted">{a.assetCode || "-"} • หมวด {a.category || "อื่น ๆ"}</span>
-                <span style={{ color: "#22c55e", fontSize: ".85em" }}>● พร้อมให้ยืม</span>
-              </button>
-            ))}
-            {shownAssets.length === 0 && <p className="muted">ไม่มีอุปกรณ์พร้อมให้ยืมในหมวดนี้</p>}
-          </div>
-          {pickId && (
-            <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 10, marginTop: 10 }}>
-              <label className="muted">ชื่อ-นามสกุล ผู้ยืม *<input value={bw.borrower} onChange={e => setBw({ ...bw, borrower: e.target.value })} /></label>
-              <label className="muted">หน่วยงาน / องค์กร *<input value={bw.dept} onChange={e => setBw({ ...bw, dept: e.target.value })} /></label>
-              <label className="muted">โทรศัพท์ ติดต่อกลับ<input value={bw.contact} onChange={e => setBw({ ...bw, contact: e.target.value })} /></label>
-              <label className="muted">วันเวลายืม<input type="datetime-local" value={bw.borrowAt} onChange={e => setBw({ ...bw, borrowAt: e.target.value })} /></label>
-              <label className="muted">กำหนดคืน *<input type="datetime-local" value={bw.dueAt} onChange={e => setBw({ ...bw, dueAt: e.target.value })} /></label>
-            </div>
-          )}
-          <div className="row" style={{ marginTop: 10 }}>
-            <button className="btn primary" onClick={submitBorrow}>ยืนยันการยืม</button>
-            <button className="btn" onClick={() => setBorrowOpen(false)}>ยกเลิก</button>
-          </div>
-        </section>
-      )}
-
-      {bwDone && (
-        <section className="card" style={{ borderColor: "#22c55e" }}>
-          <h3>✅ บันทึกการยืมเรียบร้อย</h3>
-          <p>{bwDone}</p>
-          <p className="muted">คำขอยืมถูกส่งเข้าระบบแล้ว — กรุณารอเจ้าหน้าที่ตรวจสอบสภาพอุปกรณ์และกดยืนยันการยืม จึงติดต่อรับอุปกรณ์ได้ที่หน่วยพัฒนาสื่อมัลติมีเดีย</p>
-          <div className="row">
-            <button className="btn" onClick={() => { setBwDone(null); setPickId(""); setBw({ borrower: "", dept: "", contact: "", borrowAt: nowLocal(), dueAt: "" }); }}>ยืมรายการอื่น</button>
-            <button className="btn link" onClick={() => setBwDone(null)}>กลับหน้าหลัก</button>
-          </div>
-        </section>
-      )}
-
       <footer className="portal-foot muted">
         © 2569 หน่วยพัฒนาสื่อมัลติมีเดีย คณะทันตแพทยศาสตร์ ม.อ. • ระบบบริหารงานภายในและบริการสื่อครบวงจร
       </footer>
+
+      {lightbox && (
+        <div className="lightbox" onClick={() => setLightbox(null)}>
+          <div className="lightbox-inner" onClick={e => e.stopPropagation()}>
+            <img src={lightbox.image} alt={lightbox.title || "ภาพกิจกรรม"} />
+            <div className="row" style={{ justifyContent: "center" }}>
+              <span className="badge">{lightbox.tag || "กิจกรรม"}</span>
+              <strong>{lightbox.title || "ภาพกิจกรรมหน่วย"}</strong>
+            </div>
+            <button className="btn" onClick={() => setLightbox(null)}>ปิด</button>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
