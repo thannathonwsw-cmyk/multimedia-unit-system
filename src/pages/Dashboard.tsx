@@ -5,6 +5,9 @@ import { fmtDateTime, Badge } from "../ui";
 
 export interface AlertItem { icon: string; text: string; sub: string; persons?: string[]; tab?: string; id?: string; level?: string }
 
+const thShort = (d: string) => new Date(d + "T00:00:00").toLocaleDateString("th-TH", { day: "numeric", month: "short" });
+const segLabel = (s: any) => (s.endDate && s.endDate !== s.startDate ? `${thShort(s.startDate)}–${thShort(s.endDate)}` : thShort(s.startDate));
+
 export function computeAlerts(db: DB): AlertItem[] {
   const out: AlertItem[] = [];
   const now = Date.now();
@@ -12,10 +15,24 @@ export function computeAlerts(db: DB): AlertItem[] {
   const names = (r: Row) => [r.assignee1, r.assignee2, r.assignee3].filter(Boolean) as string[];
   for (const r of db.requests) {
     if (["เสร็จสิ้น", "ยกเลิก"].includes(r.status)) continue;
-    if (!r.dueAt) continue;
-    const t = new Date(r.dueAt).getTime();
-    if (t < now) out.push({ icon: "🔴", text: `เลยกำหนดส่ง: ${r.title}`, sub: `กำหนด ${fmtDateTime(r.dueAt)} • สถานะ ${r.status}`, persons: names(r), tab: "requests", id: r.id, level: "over" });
-    else if (t - now < week) out.push({ icon: "🟠", text: `ครบกำหนดใน ${Math.max(1, Math.ceil((t - now) / 86400000))} วัน: ${r.title}`, sub: `กำหนด ${fmtDateTime(r.dueAt)} • สถานะ ${r.status}`, persons: names(r), tab: "requests", id: r.id, level: "warn" });
+    if (r.dueAt) {
+      const t = new Date(r.dueAt).getTime();
+      if (t < now) out.push({ icon: "🔴", text: `เลยกำหนดส่ง: ${r.title}`, sub: `กำหนด ${fmtDateTime(r.dueAt)} • สถานะ ${r.status}`, persons: names(r), tab: "requests", id: r.id, level: "over" });
+      else if (t - now < week) out.push({ icon: "🟠", text: `ครบกำหนดใน ${Math.max(1, Math.ceil((t - now) / 86400000))} วัน: ${r.title}`, sub: `กำหนด ${fmtDateTime(r.dueAt)} • สถานะ ${r.status}`, persons: names(r), tab: "requests", id: r.id, level: "warn" });
+    }
+    for (const s of (r.segments ?? [])) {
+      if (!s.startDate) continue;
+      const t = new Date(s.startDate + "T00:00:00").getTime();
+      if (t >= now - 86400000 && t - now < week) {
+        const days = Math.ceil((t - now) / 86400000);
+        out.push({
+          icon: "🟠",
+          text: days <= 0 ? `วันนี้มีงาน: ${r.title}` : `งานใกล้ถึงใน ${days} วัน: ${r.title}`,
+          sub: `ช่วง ${segLabel(s)}${s.timeFrom ? ` • ${s.timeFrom} น.` : ""}${s.note ? ` • ${s.note}` : ""}`,
+          persons: names(r), tab: "requests", id: r.id, level: "warn",
+        });
+      }
+    }
   }
   for (const a of db.assets) for (const b of (a.borrows ?? [])) {
     if (b.returnedAt || !b.dueAt) continue;
@@ -60,6 +77,22 @@ export default function Dashboard({ db, session, goTab, mine, update }: Props) {
       const color = colorOf(persons[0]);
       if (r.dueAt) evs.push({ id: "qd" + r.id, kind: "กำหนดส่ง", title: r.title, date: r.dueAt, from: r.dueAt, persons, color, status: r.status });
       if (r.receivedAt) evs.push({ id: "qr" + r.id, kind: "รับงาน", title: r.title, date: r.receivedAt, persons, color, status: r.status });
+      for (const s of (r.segments ?? [])) {
+        if (!s.startDate) continue;
+        const st = new Date(s.startDate + "T00:00:00");
+        const en = new Date((s.endDate || s.startDate) + "T00:00:00");
+        for (let d = new Date(st); d <= en; d.setDate(d.getDate() + 1)) {
+          const k = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+          evs.push({
+            id: `sg${r.id}${s.id ?? ""}${k}`, kind: "ช่วงงาน",
+            title: s.note ? `${r.title} (${s.note})` : r.title,
+            date: d.toISOString(),
+            from: s.timeFrom ? `${k}T${s.timeFrom}:00` : undefined,
+            to: s.timeTo ? `${k}T${s.timeTo}:00` : undefined,
+            persons, color, status: r.status,
+          });
+        }
+      }
     }
     for (const w of db.worklogs) {
       const d = (w as any).date || (w as any).finishedAt || w.createdAt;
@@ -280,6 +313,9 @@ export default function Dashboard({ db, session, goTab, mine, update }: Props) {
                     <button className="btn" onClick={() => goTab("requests")}>เปิด</button>
                   </div>
                   <div className="muted" style={{ fontSize: ".85em" }}>กำหนด {r.dueAt ? fmtDateTime(r.dueAt) : "-"}</div>
+                  {(r.segments ?? []).length > 0 && (
+                    <div className="muted" style={{ fontSize: ".8em" }}>🗓️ {(r.segments ?? []).map(segLabel).join(" • ")}</div>
+                  )}
                   <Persons list={namesOf(r)} />
                 </div>
               ))}

@@ -16,6 +16,9 @@ function parseTable(text: string): string[][] {
 }
 
 const norm = (s: any) => String(s ?? "").toLowerCase().replace(/\s+/g, " ").trim();
+const thShort = (d: string) => new Date(d + "T00:00:00").toLocaleDateString("th-TH", { day: "numeric", month: "short" });
+const segLabel = (s: any) => (s.endDate && s.endDate !== s.startDate ? `${thShort(s.startDate)}–${thShort(s.endDate)}` : thShort(s.startDate));
+
 function parseTimeCell(v: any): string {
   const m = String(v ?? "").match(/(\d{1,2})[:.](\d{2})(?::\d{2})?\s*(am|pm)?/i);
   if (!m) return "";
@@ -102,7 +105,6 @@ function guessMap(header: string[], matrix: string[][], db: DB): Record<string, 
   for (const t of IMPORT_TARGETS) take(t.key, h => t.syn.some(s => h.includes(s) || (s.length >= 4 && s.includes(h))));
   const samples = (i: number) => matrix.slice(1, 21).map(r => r[i]).filter(v => String(v ?? "").trim());
   const phoneScore = (i: number) => { const s = samples(i); return s.length ? s.filter(phoneLike).length / s.length : 0; };
-  // สลับหน่วยงาน/เบอร์โทร ถ้าเดาสลับ
   if (idx.requesterDept !== undefined && phoneScore(idx.requesterDept) > .6) {
     if (idx.contact !== undefined && phoneScore(idx.contact) < .4) {
       const t = idx.requesterDept; idx.requesterDept = idx.contact; idx.contact = t;
@@ -111,7 +113,6 @@ function guessMap(header: string[], matrix: string[][], db: DB): Record<string, 
       if (alt >= 0) { used.delete(idx.requesterDept); idx.contact = alt; used.add(alt); }
     }
   }
-  // ผู้รับผิดชอบ: หาคอลัมน์ที่ค่าตรงกับทะเบียนบุคลากร
   if (idx.assignees === undefined) {
     const i = header.findIndex((h, j) => {
       if (used.has(j)) return false;
@@ -122,7 +123,6 @@ function guessMap(header: string[], matrix: string[][], db: DB): Record<string, 
     });
     if (i >= 0) { idx.assignees = i; used.add(i); }
   }
-  // บริการ: หาคอลัมน์ที่ค่าตรงกับรายการบริการใน portal
   const mmOpts: string[] = (db.portal as any)?.mmServices ?? [];
   const avOpts: string[] = (db.portal as any)?.avServices ?? [];
   const svcScore = (i: number, opts: string[]) => {
@@ -162,7 +162,7 @@ export default function CrudPage(props: any) {
   const [map, setMap] = useState<Record<string, number>>({});
   const [defStatus, setDefStatus] = useState("ใหม่");
   const [dedupe, setDedupe] = useState(true);
-    const [delMode, setDelMode] = useState(false);
+  const [delMode, setDelMode] = useState(false);
   const [sel, setSel] = useState<string[]>([]);
   const fileRef = useRef<HTMLInputElement | null>(null);
   useFocusScroll(rows.length);
@@ -236,7 +236,7 @@ export default function CrudPage(props: any) {
         description: detail,
         title: String(get("title") ?? "").trim() || services.join(", ") || detail || "นำเข้าจากฟอร์ม",
         workType: String(get("workType") ?? "").trim() || (mm.length ? "สื่อมัลติมีเดีย" : av.length ? "โสตทัศนูปกรณ์" : ""),
-                status: STATUS_FIX[rawStatus] ?? (rawStatus || defStatus),
+        status: STATUS_FIX[rawStatus] ?? (rawStatus || defStatus),
         notes: String(get("notes") ?? "").trim() || "นำเข้าจาก Google Form / Excel",
       });
     }
@@ -288,28 +288,33 @@ export default function CrudPage(props: any) {
     return r;
   };
 
+  function updSeg(i: number, patch: any) {
+    setEditing(d => (d ? { ...d, segments: (d.segments ?? []).map((s: any, j: number) => (j === i ? { ...s, ...patch } : s)) } : d));
+  }
+
   function saveDraft() {
     if (!editing) return;
     for (const f of fields) {
       if (f.required && !String(editing[f.key] ?? "").trim()) { alert(`กรุณากรอก: ${f.label}`); return; }
     }
-    const exists = rows.some(r => r.id === editing.id);
+    const segs = (editing.segments ?? [])
+      .filter((s: any) => s.startDate)
+      .map((s: any) => ({ ...s, endDate: s.endDate || s.startDate }))
+      .sort((a: any, b: any) => String(a.startDate).localeCompare(String(b.startDate)));
+    const payload: Row = { ...editing, segments: segs.length ? segs : undefined, updatedAt: nowISO() };
+    if (segs.length && !payload.dueAt) payload.dueAt = new Date(`${segs[0].startDate}T${segs[0].timeFrom || "09:00"}:00`).toISOString();
+    const exists = rows.some(r => r.id === payload.id);
     update((d: DB) => ({
       ...d,
       [dbKey]: exists
-        ? (d[dbKey] as Row[]).map(r => (r.id === editing.id ? { ...editing, updatedAt: nowISO() } : r))
-        : [{ ...editing, updatedAt: nowISO() }, ...(d[dbKey] as Row[])],
-    }), { action: exists ? "แก้ไขรายการ" : "เพิ่มรายการ", entity: dbKey, summary: String(editing[fields[0]?.key ?? "title"] ?? editing.id) });
+        ? (d[dbKey] as Row[]).map(r => (r.id === payload.id ? payload : r))
+        : [payload, ...(d[dbKey] as Row[])],
+    }), { action: exists ? "แก้ไขรายการ" : "เพิ่มรายการ", entity: dbKey, summary: String(payload[fields[0]?.key ?? "title"] ?? payload.id) });
     setEditing(null);
   }
 
-    function toggleDelMode() {
-    setDelMode(m => !m);
-    setSel([]);
-  }
-  function toggleSel(id: string) {
-    setSel(s => (s.includes(id) ? s.filter(x => x !== id) : [...s, id]));
-  }
+  function toggleDelMode() { setDelMode(m => !m); setSel([]); }
+  function toggleSel(id: string) { setSel(s => (s.includes(id) ? s.filter(x => x !== id) : [...s, id])); }
   function confirmDelete() {
     if (!sel.length) { alert("ยังไม่ได้เลือกรายการที่จะลบ"); return; }
     if (!confirm(`ลบ ${sel.length} รายการที่เลือก? การลบไม่สามารถย้อนกลับได้`)) return;
@@ -332,6 +337,14 @@ export default function CrudPage(props: any) {
 
   const cellOf = (r: Row, c: ColDef) => {
     if (c.render) return c.render(r);
+    if (c.key === "dueAt" && (r.segments ?? []).length) {
+      return (
+        <div style={{ display: "grid", gap: 2 }}>
+          <span>{r.dueAt ? fmtDateTime(String(r.dueAt)) : "-"}</span>
+          <span className="muted" style={{ fontSize: ".78em" }}>🗓️ {(r.segments ?? []).map(segLabel).join(" • ")}</span>
+        </div>
+      );
+    }
     if (c.key === "assignee" || c.key === "assignees" || c.key === "assignee1" || String(c.label).includes("ผู้รับผิดชอบ")) {
       const names = [r.assignee1, r.assignee2, r.assignee3].filter(Boolean);
       if (names.length) return names.join(", ");
@@ -458,6 +471,30 @@ export default function CrudPage(props: any) {
               )}
             </div>
           ))}
+
+          {dbKey === "requests" && (
+            <div className="card" style={{ gridColumn: "1 / -1" }}>
+              <div className="row" style={{ justifyContent: "space-between", flexWrap: "wrap" }}>
+                <strong>🗓️ ช่วงวันปฏิบัติงาน ({(editing.segments ?? []).length} ช่วง)</strong>
+                <button className="btn" onClick={() => setEditing({ ...editing, segments: [...(editing.segments ?? []), { id: uid(), startDate: "", endDate: "", timeFrom: "", timeTo: "", note: "" }] })}>+ เพิ่มช่วงงาน</button>
+              </div>
+              <p className="muted" style={{ fontSize: ".82em" }}>หนึ่งใบขอใช้บริการแบ่งได้หลายช่วง (เช่น งานประชุม 1–3 พ.ย. / 5–6 ธ.ค. / 7–9 ม.ค.) — ปฏิทินทั้งภายในและหน้าสาธารณะ รวมถึงการแจ้งเตือน จะแสดงทุกช่วงอัตโนมัติ</p>
+              <div style={{ display: "grid", gap: 8, marginTop: 8 }}>
+                {(editing.segments ?? []).map((s: any, i: number) => (
+                  <div key={s.id ?? i} className="seg-row">
+                    <label className="muted">เริ่ม<input type="date" value={s.startDate ?? ""} onChange={e => updSeg(i, { startDate: e.target.value })} /></label>
+                    <label className="muted">สิ้นสุด<input type="date" value={s.endDate ?? ""} onChange={e => updSeg(i, { endDate: e.target.value })} /></label>
+                    <label className="muted">เวลาเริ่ม<input type="time" value={s.timeFrom ?? ""} onChange={e => updSeg(i, { timeFrom: e.target.value })} /></label>
+                    <label className="muted">เวลาเลิก<input type="time" value={s.timeTo ?? ""} onChange={e => updSeg(i, { timeTo: e.target.value })} /></label>
+                    <label className="muted">หมายเหตุช่วง<input value={s.note ?? ""} placeholder="เช่น วันsetup / วันจริง" onChange={e => updSeg(i, { note: e.target.value })} /></label>
+                    <button className="btn danger" title="ลบช่วงนี้" onClick={() => setEditing({ ...editing, segments: (editing.segments ?? []).filter((_: any, j: number) => j !== i) })}>✕</button>
+                  </div>
+                ))}
+                {(editing.segments ?? []).length === 0 && <p className="muted" style={{ fontSize: ".85em" }}>ยังไม่มีช่วงงาน — ระบบใช้ "กำหนดเสร็จ" เป็นวันเดียวตามเดิม</p>}
+              </div>
+            </div>
+          )}
+
           {filenFolder && filenConnected() && rows.some(r => r.id === editing.id) && (
             <div className="card" style={{ gridColumn: "1 / -1" }}>
               <div className="row" style={{ justifyContent: "space-between", flexWrap: "wrap" }}>

@@ -41,6 +41,7 @@ export default function Login({ db, update, onLoggedIn, onLoginFail }: Props) {
 
   const [reqOpen, setReqOpen] = useState(false);
   const [rq, setRq] = useState({ requesterName: "", requesterDept: "", phone: "", detail: "", date: "", timeFrom: "", timeTo: "" });
+    const [rqSegs, setRqSegs] = useState<any[]>([]);
   const [mmSel, setMmSel] = useState<string[]>([""]);
   const [avSel, setAvSel] = useState<string[]>([""]);
   const [asSel, setAsSel] = useState<string[]>([""]);
@@ -112,6 +113,14 @@ export default function Login({ db, update, onLoggedIn, onLoginFail }: Props) {
       const persons = [r.assignee1, r.assignee2, r.assignee3].filter(Boolean) as string[];
       if (r.dueAt && !["เสร็จสิ้น", "ยกเลิก"].includes(r.status)) evs.push({ date: r.dueAt, title: r.title, persons, color: colorOf(persons[0]), time: r.dueAt });
       if (r.receivedAt) evs.push({ date: r.receivedAt, title: `รับงาน: ${r.title}`, persons, color: colorOf(persons[0]) });
+      for (const s of (r.segments ?? [])) {
+        if (!s.startDate || ["เสร็จสิ้น", "ยกเลิก"].includes(r.status)) continue;
+        const st = new Date(s.startDate + "T00:00:00");
+        const en = new Date((s.endDate || s.startDate) + "T00:00:00");
+        for (let d = new Date(st); d <= en; d.setDate(d.getDate() + 1)) {
+          evs.push({ date: d.toISOString(), title: s.note ? `${r.title} (${s.note})` : r.title, persons, color: colorOf(persons[0]), time: s.timeFrom ? new Date(`${s.startDate}T${s.timeFrom}:00`).toISOString() : undefined });
+        }
+      }
     }
     for (const a of db.assets) for (const b of (a.borrows ?? [])) {
       if (!b.returnedAt && b.dueAt) evs.push({ date: b.dueAt, title: `คืน: ${a.name}`, persons: [b.borrower], color: colorOf(b.borrower), time: b.dueAt });
@@ -229,6 +238,10 @@ export default function Login({ db, update, onLoggedIn, onLoginFail }: Props) {
       serviceDate: rq.date, timeFrom: rq.timeFrom, timeTo: rq.timeTo || "",
       assignee1: as[0] ?? "", assignee2: as[1] ?? "", assignee3: as[2] ?? "",
       workType: mm.length ? "สื่อมัลติมีเดีย" : "โสตทัศนูปกรณ์",
+            segments: rqSegs.filter(s => s.startDate).length
+        ? [{ id: uid(), startDate: rq.date, endDate: rq.date, timeFrom: rq.timeFrom, timeTo: rq.timeTo },
+          ...rqSegs.filter(s => s.startDate).map(s => ({ id: uid(), startDate: s.startDate, endDate: s.endDate || s.startDate, timeFrom: s.timeFrom || "", timeTo: s.timeTo || "", note: s.note || "" }))]
+        : undefined,
       notes: "รับผ่านเว็บสาธารณะ",
     };
     update(d => ({ ...d, requests: [row, ...d.requests] }),
@@ -428,6 +441,23 @@ export default function Login({ db, update, onLoggedIn, onLoginFail }: Props) {
                 <label className="muted">เวลาเริ่มต้นที่ต้องการใช้บริการฯ *<input type="time" value={rq.timeFrom} onChange={e => setRq({ ...rq, timeFrom: e.target.value })} /></label>
                 <label className="muted">เวลาสิ้นสุดการขอใช้บริการโสตฯ<input type="time" value={rq.timeTo} onChange={e => setRq({ ...rq, timeTo: e.target.value })} /></label>
               </div>
+                            <div className="portal-group">
+                <h4>ช่วงวันเพิ่มเติม (กรณีงานหลายช่วง เช่น งานประชุมหลายวัน)</h4>
+                <div style={{ display: "grid", gap: 8 }}>
+                  {rqSegs.map((s, i) => (
+                    <div key={i} className="seg-row">
+                      <label className="muted">เริ่ม<input type="date" value={s.startDate} onChange={e => setRqSegs(rqSegs.map((x, j) => (j === i ? { ...x, startDate: e.target.value } : x)))} /></label>
+                      <label className="muted">สิ้นสุด<input type="date" value={s.endDate} onChange={e => setRqSegs(rqSegs.map((x, j) => (j === i ? { ...x, endDate: e.target.value } : x)))} /></label>
+                      <label className="muted">เวลาเริ่ม<input type="time" value={s.timeFrom} onChange={e => setRqSegs(rqSegs.map((x, j) => (j === i ? { ...x, timeFrom: e.target.value } : x)))} /></label>
+                      <label className="muted">เวลาเลิก<input type="time" value={s.timeTo} onChange={e => setRqSegs(rqSegs.map((x, j) => (j === i ? { ...x, timeTo: e.target.value } : x)))} /></label>
+                      <label className="muted">หมายเหตุ<input value={s.note ?? ""} onChange={e => setRqSegs(rqSegs.map((x, j) => (j === i ? { ...x, note: e.target.value } : x)))} /></label>
+                      <button className="btn danger" onClick={() => setRqSegs(rqSegs.filter((_, j) => j !== i))}>✕</button>
+                    </div>
+                  ))}
+                </div>
+                <button className="btn" style={{ marginTop: 8 }} onClick={() => setRqSegs([...rqSegs, { startDate: "", endDate: "", timeFrom: "", timeTo: "", note: "" }])}>+ เพิ่มช่วงวัน</button>
+                <p className="muted" style={{ fontSize: ".82em" }}>วันที่/เวลาด้านบนนับเป็นช่วงแรกอัตโนมัติ • เพิ่มเฉพาะช่วงที่เกินจากนั้น</p>
+              </div>
               <div className="row" style={{ marginTop: 12 }}>
                 <button className="btn primary portal-big" onClick={submitPublicRequest}>ส่งคำขอ</button>
                 <button className="btn" onClick={() => setReqOpen(false)}>ยกเลิก</button>
@@ -440,7 +470,7 @@ export default function Login({ db, update, onLoggedIn, onLoginFail }: Props) {
               <p>หมายเลขคำขอ: <strong>#{reqDone.id.slice(0, 4).toUpperCase()}</strong> • {reqDone.title}</p>
               <p className="muted">หน่วยพัฒนาสื่อมัลติมีเดียได้รับคำขอของคุณแล้ว และจะติดต่อกลับตามเบอร์ที่ระบุไว้</p>
               <div className="row">
-                <button className="btn" onClick={() => { setReqDone(null); setRq({ requesterName: "", requesterDept: "", phone: "", detail: "", date: "", timeFrom: "", timeTo: "" }); setMmSel([""]); setAvSel([""]); setAsSel([""]); }}>ส่งคำขออื่น</button>
+                <button className="btn" onClick={() => { setReqDone(null); setRq({ requesterName: "", requesterDept: "", phone: "", detail: "", date: "", timeFrom: "", timeTo: "" }); setMmSel([""]); setAvSel([""]); setAsSel([""]); setRqSegs([]); }}>ส่งคำขออื่น</button>
                 <button className="btn link" onClick={() => { setReqDone(null); setReqOpen(false); }}>กลับหน้าหลัก</button>
               </div>
             </section>
@@ -533,6 +563,13 @@ export default function Login({ db, update, onLoggedIn, onLoginFail }: Props) {
                     <div className="muted" style={{ fontSize: ".85em" }}>
                       ผู้รับผิดชอบ: {[r.assignee1, r.assignee2, r.assignee3].filter(Boolean).join(", ") || "หน่วยกำลังจัดสรร"}
                     </div>
+                                        {(r.segments ?? []).length > 0 && (
+                      <div className="muted" style={{ fontSize: ".85em" }}>
+                        🗓️ ช่วงงาน: {(r.segments ?? []).map((s: any) => (s.endDate && s.endDate !== s.startDate
+                          ? `${new Date(s.startDate + "T00:00:00").toLocaleDateString("th-TH", { day: "numeric", month: "short" })}–${new Date(s.endDate + "T00:00:00").toLocaleDateString("th-TH", { day: "numeric", month: "short" })}`
+                          : new Date(s.startDate + "T00:00:00").toLocaleDateString("th-TH", { day: "numeric", month: "short" }))).join(" • ")}
+                      </div>
+                    )}
                   </div>
                 ))}
                 {trackResults.length === 0 && <p className="muted">ไม่พบคำขอที่ตรงกับข้อมูล — หากเคยยื่นคำขอแล้ว กรุณาทิ้งข้อความสอบถามด้านล่าง</p>}
