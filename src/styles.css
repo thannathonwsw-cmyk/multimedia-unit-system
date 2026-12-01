@@ -508,3 +508,17 @@ main.shell-main .card {
 main.shell-main .card table { min-width: 640px; }
 main.shell-main > * > * { min-width: 0; max-width: 100%; }
 main.shell-main .card .row { flex-wrap: wrap; }
+
+/* ===== โหมดลบหมู่ + แถบลอยแก้วติดตามจอ ===== */
+.del-bar {
+  position: fixed; bottom: 16px; left: 50%; transform: translateX(-50%);
+  z-index: 95; display: flex; gap: 8px; align-items: center;
+  flex-wrap: wrap; justify-content: center;
+  width: min(760px, 94vw); padding: 10px 16px; border-radius: 20px;
+  background: var(--glass-strong); border: 1px solid var(--edge);
+  box-shadow: inset 0 1px 0 var(--spec), 0 16px 44px rgba(0, 0, 0, .38);
+  backdrop-filter: blur(22px) saturate(160%);
+  -webkit-backdrop-filter: blur(22px) saturate(160%);
+}
+.row-sel { background: color-mix(in srgb, var(--red) 10%, transparent) !important; }
+.row-sel td:first-child { box-shadow: inset 3px 0 0 var(--red); }
