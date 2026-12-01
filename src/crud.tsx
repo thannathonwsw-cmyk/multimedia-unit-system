@@ -1,188 +1,256 @@
-import React, { useMemo, useState } from "react";
-import { DB, Row, Attachment, uid, nowISO } from "./types";
-import { idbSet, idbGet } from "./lib/idb";
-import { filenConnected, uploadAttachment, downloadAttachment } from "./lib/filen";
+import React, { useMemo, useRef, useState } from "react";
+import { DB, Row, uid, nowISO } from "./types";
 import { Session, can } from "./lib/auth";
 import { Badge, fmtDateTime, Modal, useFocusScroll } from "./ui";
+import { uploadAttachment, downloadAttachment, filenConnected } from "./lib/filen";
 
-export type FieldDef = {
-  key: string; label: string;
-  type?: "text" | "textarea" | "date" | "time" | "datetime" | "number" | "select";
-  options?: string[]; required?: boolean; placeholder?: string;
-};
+type FieldDef = { key: string; label: string; type?: string; options?: string[]; required?: boolean; placeholder?: string };
+type ColDef = { key: string; label: string; type?: string; badge?: boolean; render?: (r: Row) => any };
 
-const ENTITY_LABEL: Record<string, string> = {
-  requests: "คำขอใช้บริการ", worklogs: "งานย้อนหลัง", portfolio: "คลังผลงาน"
-};
+const DELIMS = ["\t", ",", ";"];
+function parseTable(text: string): string[][] {
+  const lines = text.replace(/\r/g, "").split("\n").filter(l => l.trim().length);
+  if (!lines.length) return [];
+  const delim = DELIMS.find(d => lines[0].includes(d)) ?? "\t";
+  return lines.map(l => l.split(delim).map(c => c.trim().replace(/^"|"$/g, "")));
+}
 
-type Props = {
-  dbKey: "requests" | "worklogs" | "portfolio";
-  title: string;
-  fields: FieldDef[];
-  columns: { key: string; label: string }[];
-  searchKeys: string[];
-  filenFolder: string;
-  db: DB;
-  update: (fn: (d: DB) => DB, audit?: any) => void;
-  session: Session | null;
-  above?: React.ReactNode;
-};
+export default function CrudPage(props: any) {
+  const {
+    db, update, session, dbKey, title,
+    fields = [] as FieldDef[], columns = [] as ColDef[],
+    searchKeys = [] as string[], statusKey = "status", statusOptions,
+    filenFolder, above,
+  } = props;
 
-export default function CrudPage({ dbKey, title, fields, columns, searchKeys, filenFolder, db, update, session, above }: Props) {
-  const rows: Row[] = (db as any)[dbKey] ?? [];
-    useFocusScroll((db[dbKey] as Row[]).length);
+  const rows: Row[] = (db[dbKey] ?? []) as Row[];
   const [q, setQ] = useState("");
-  const [status, setStatus] = useState("");
-  const [editing, setEditing] = useState<Row | null | "new">(null);
-  const statusField = fields.find(f => f.key === "status");
-  const role = session?.role;
+  const [statusF, setStatusF] = useState("");
+  const [editing, setEditing] = useState<Row | null>(null);
+  const [showImport, setShowImport] = useState(false);
+  const [paste, setPaste] = useState("");
+  const fileRef = useRef<HTMLInputElement | null>(null);
+  useFocusScroll(rows.length);
 
-  const filtered = useMemo(() => rows.filter(r => {
-    if (status && r.status !== status) return false;
-    if (!q) return true;
-    const s = q.toLowerCase();
-    return searchKeys.some(k => String(r[k] ?? "").toLowerCase().includes(s));
-  }), [rows, q, status]);
+  const statuses: string[] = useMemo(() => {
+    if (Array.isArray(statusOptions) && statusOptions.length) return statusOptions;
+    return Array.from(new Set(rows.map(r => String(r[statusKey] ?? "")).filter(Boolean)));
+  }, [rows, statusOptions, statusKey]);
+
+  const filtered = useMemo(() => {
+    const t = q.trim().toLowerCase();
+    return rows
+      .filter(r => !statusF || String(r[statusKey] ?? "") === statusF)
+      .filter(r => {
+        if (!t) return true;
+        const keys = searchKeys.length ? searchKeys : Object.keys(r);
+        return keys.some(k => String(r[k] ?? "").toLowerCase().includes(t));
+      })
+      .slice()
+      .sort((a, b) => String(b.receivedAt ?? b.createdAt ?? "").localeCompare(String(a.receivedAt ?? a.createdAt ?? "")));
+  }, [rows, q, statusF, statusKey, searchKeys]);
+
+  const blank = (): Row => {
+    const r: Row = { id: uid(), createdAt: nowISO(), updatedAt: nowISO() };
+    for (const f of fields) r[f.key] = f.type === "select" ? (f.options?.[0] ?? "") : "";
+    if (fields.some(f => f.key === statusKey)) r[statusKey] = statuses[0] ?? r[statusKey];
+    return r;
+  };
+
+  function saveDraft() {
+    if (!editing) return;
+    for (const f of fields) {
+      if (f.required && !String(editing[f.key] ?? "").trim()) { alert(`กรุณากรอก: ${f.label}`); return; }
+    }
+    const exists = rows.some(r => r.id === editing.id);
+    update((d: DB) => ({
+      ...d,
+      [dbKey]: exists
+        ? (d[dbKey] as Row[]).map(r => (r.id === editing.id ? { ...editing, updatedAt: nowISO() } : r))
+        : [{ ...editing, updatedAt: nowISO() }, ...(d[dbKey] as Row[])],
+    }), { action: exists ? "แก้ไขรายการ" : "เพิ่มรายการ", entity: dbKey, summary: String(editing[fields[0]?.key ?? "title"] ?? editing.id) });
+    setEditing(null);
+  }
+
+  function removeRow(id: string) {
+    if (!confirm("ลบรายการนี้?")) return;
+    update((d: DB) => ({ ...d, [dbKey]: (d[dbKey] as Row[]).filter(r => r.id !== id) }),
+      { action: "ลบรายการ", entity: dbKey, summary: id });
+  }
+
+  function importMatrix(matrix: string[][]) {
+    if (matrix.length < 2) { alert("ไม่พบแถวข้อมูล (ต้องมีหัวตาราง + อย่างน้อย 1 แถว)"); return; }
+    const header = matrix[0];
+    const mapIdx: Record<string, number> = {};
+    fields.forEach(f => {
+      const i = header.findIndex(h => h === f.label || h === f.key);
+      if (i >= 0) mapIdx[f.key] = i;
+    });
+    if (!Object.keys(mapIdx).length) { alert("หัวตารางไม่ตรงกับช่องในระบบ — คอลัมน์ควรใช้ชื่อ: " + fields.map(f => f.label).join(", ")); return; }
+    const added: Row[] = matrix.slice(1).map(cols => {
+      const r: Row = { id: uid(), createdAt: nowISO(), updatedAt: nowISO() };
+      for (const f of fields) r[f.key] = mapIdx[f.key] !== undefined ? (cols[mapIdx[f.key]] ?? "") : (f.type === "select" ? (f.options?.[0] ?? "") : "");
+      return r;
+    });
+    update((d: DB) => ({ ...d, [dbKey]: [...added, ...(d[dbKey] as Row[])] }),
+      { action: "นำเข้ารายการ", entity: dbKey, summary: `${added.length} รายการ` });
+    setPaste(""); setShowImport(false);
+    alert(`นำเข้าสำเร็จ ${added.length} รายการ`);
+  }
+
+  async function onFile(f: File) {
+    const name = f.name.toLowerCase();
+    if (name.endsWith(".xlsx") || name.endsWith(".xls")) {
+      try {
+        const X: any = await import(/* @vite-ignore */ "xlsx");
+        const wb = X.read(await f.arrayBuffer(), { type: "array" });
+        const ws = wb.Sheets[wb.SheetNames[0]];
+        importMatrix(X.utils.sheet_to_json(ws, { header: 1, raw: false }) as string[][]);
+      } catch {
+        alert("อ่านไฟล์ Excel ในเบราว์เซอร์นี้ไม่ได้ — กรุณาบันทึกไฟล์เป็น .csv แล้วนำเข้าอีกครั้ง หรือใช้การวางข้อความ");
+      }
+      return;
+    }
+    importMatrix(parseTable(await f.text()));
+  }
+
+  async function attach(f: File, rowId: string) {
+    try {
+      const path = await uploadAttachment(f, filenFolder ?? dbKey, rowId);
+      const att = { id: uid(), name: f.name, path, size: f.size };
+      update((d: DB) => ({
+        ...d,
+        [dbKey]: (d[dbKey] as Row[]).map(r => (r.id === rowId ? { ...r, atts: [...(r.atts ?? []), att] } : r)),
+      }), { action: "แนบไฟล์", entity: dbKey, summary: f.name });
+      setDraftAtt(rowId, att);
+    } catch (e: any) { alert("แนบไฟล์ไม่สำเร็จ: " + (e?.message ?? e)); }
+  }
+  function setDraftAtt(rowId: string, att: any) {
+    setEditing(d => (d && d.id === rowId ? { ...d, atts: [...(d.atts ?? []), att] } : d));
+  }
+
+  const cellOf = (r: Row, c: ColDef) => {
+    if (c.render) return c.render(r);
+    const v = r[c.key];
+    if (c.type === "datetime") return v ? fmtDateTime(String(v)) : "-";
+    if (c.badge) return <Badge>{String(v ?? "-")}</Badge>;
+    return String(v ?? "-") || "-";
+  };
 
   return (
-    <div>
-      <div className="page-head">
-        <h2>{title} <span className="muted">({filtered.length} รายการ)</span></h2>
-        <button className="btn primary" onClick={() => setEditing("new")}>+ เพิ่มรายการ</button>
-      </div>
-      {above}
-      <div className="filters">
-        <input placeholder="ค้นหา..." value={q} onChange={e => setQ(e.target.value)} />
-        {statusField && (
-          <select value={status} onChange={e => setStatus(e.target.value)} style={{ flex: "0 0 180px" }}>
-            <option value="">ทุกสถานะ</option>
-            {statusField.options!.map(o => <option key={o}>{o}</option>)}
-          </select>
+    <>
+      <div className="card">
+        <div className="row" style={{ justifyContent: "space-between", flexWrap: "wrap" }}>
+          <h3 style={{ margin: 0 }}>{title} ({filtered.length} รายการ)</h3>
+          {can.edit(session.role) && (
+            <button className="btn primary" onClick={() => setEditing(blank())}>+ เพิ่มรายการ</button>
+          )}
+        </div>
+
+        {can.edit(session.role) && (
+          <div className="row" style={{ marginTop: 12, gap: 8, flexWrap: "wrap" }}>
+            <button className="btn" onClick={() => setShowImport(s => !s)}>นำเข้าแบบวางข้อความ (ตาราง/CSV)</button>
+            <label className="btn" style={{ cursor: "pointer" }}>
+              📄 เลือกไฟล์ Excel / CSV
+              <input ref={fileRef} type="file" accept=".csv,.tsv,.txt,.xlsx,.xls" style={{ display: "none" }}
+                onChange={e => { const f = e.target.files?.[0]; if (f) onFile(f); e.target.value = ""; }} />
+            </label>
+          </div>
         )}
+        {showImport && (
+          <div style={{ marginTop: 10, display: "grid", gap: 8 }}>
+            <textarea rows={5} placeholder={"วางตารางจาก Excel/Sheets ได้เลย (แถวแรก = หัวคอลัมน์)\n" + fields.map(f => f.label).join("\t")}
+              value={paste} onChange={e => setPaste(e.target.value)} />
+            <div className="row">
+              <button className="btn primary" onClick={() => importMatrix(parseTable(paste))}>นำเข้าข้อความที่วาง</button>
+              <button className="btn" onClick={() => { setShowImport(false); setPaste(""); }}>ยกเลิก</button>
+            </div>
+          </div>
+        )}
+
+        <div style={{ display: "grid", gap: 10, marginTop: 12 }}>
+          <input placeholder="ค้นหา..." value={q} onChange={e => setQ(e.target.value)} />
+          <select value={statusF} onChange={e => setStatusF(e.target.value)}>
+            <option value="">ทุกสถานะ</option>
+            {statuses.map(s => <option key={s} value={s}>{s}</option>)}
+          </select>
+        </div>
+        {above}
       </div>
-      <table className="table">
-        <thead><tr>{columns.map(c => <th key={c.key}>{c.label}</th>)}<th>ไฟล์แนบ</th><th></th></tr></thead>
-        <tbody>
-          {filtered.map(r => (
-            <tr key={r.id} data-rowid={r.id}>
-              {columns.map(c => (
-                <td key={c.key}>
-                  {c.key === "status" ? <Badge>{r.status || "-"}</Badge>
-                    : c.key === "assignees" ? ([r.assignee1, r.assignee2, r.assignee3].filter(Boolean).join(", ") || "-")
-                    : /At$|Date$/.test(c.key) ? fmtDateTime(r[c.key])
-                    : String(r[c.key] ?? "-")}
-                </td>
-              ))}
-              <td>{(r.attachments ?? []).length ? <AttachmentList atts={r.attachments} /> : "-"}</td>
-              <td className="actions">
-                <button className="btn" onClick={() => setEditing(r)}>แก้ไข</button>
-                {can.deleteRecord(role) && (
-                  <button className="btn danger" onClick={() => {
-                    if (confirm("ลบรายการนี้?"))
-                      update(d => ({ ...d, [dbKey]: (d as any)[dbKey].filter((x: Row) => x.id !== r.id) }),
-                        { action: "ลบ", entity: ENTITY_LABEL[dbKey], entityId: r.id, summary: String(r.title || r.name || r.id) });
-                  }}>ลบ</button>
-                )}
-              </td>
-            </tr>
-          ))}
-          {filtered.length === 0 && <tr><td colSpan={columns.length + 2} className="muted center">ยังไม่มีข้อมูล</td></tr>}
-        </tbody>
-      </table>
 
       {editing && (
-        <Editor fields={fields} initial={editing === "new" ? null : editing} onClose={() => setEditing(null)}
-          onSave={async (vals, newFiles, base) => {
-            const id = base?.id ?? uid();
-            const atts: Attachment[] = [...(base?.attachments ?? [])];
-            for (const f of newFiles) {
-              const att: Attachment = { id: uid(), name: f.name, size: f.size, mime: f.type, addedAt: nowISO(), localKey: uid() };
-              await idbSet(att.localKey!, f);
-              if (filenConnected()) {
-                try { att.filenPath = await uploadAttachment(f, filenFolder, id); }
-                catch (e) { console.warn("อัปโหลดเข้า Filen ไม่สำเร็จ", e); }
-              }
-              atts.push(att);
-            }
-            const row: Row = { ...vals, id, attachments: atts, createdAt: base?.createdAt ?? nowISO(), updatedAt: nowISO() };
-            update(d => ({
-              ...d,
-              [dbKey]: base ? (d as any)[dbKey].map((x: Row) => x.id === id ? row : x) : [row, ...(d as any)[dbKey]],
-            }), {
-              action: base ? "แก้ไข" : "เพิ่ม",
-              entity: ENTITY_LABEL[dbKey], entityId: id,
-              summary: String(vals.title || vals.name || id),
-            });
-          }} />
-      )}
-    </div>
-  );
-}
-
-function Editor({ fields, initial, onClose, onSave }: {
-  fields: FieldDef[]; initial: Row | null; onClose: () => void;
-  onSave: (vals: any, files: File[], base: Row | null) => Promise<void>;
-}) {
-  const [vals, setVals] = useState<any>(() => { const v: any = {}; fields.forEach(f => v[f.key] = initial?.[f.key] ?? ""); return v; });
-  const [files, setFiles] = useState<File[]>([]);
-  const [busy, setBusy] = useState(false);
-  const set = (k: string, v: any) => setVals((s: any) => ({ ...s, [k]: v }));
-
-  return (
-    <Modal title={initial ? "แก้ไขรายการ" : "เพิ่มรายการ"} onClose={onClose} wide>
-      <div className="form-grid">
-        {fields.map(f => (
-          <div key={f.key} className={"field" + (f.type === "textarea" ? " span2" : "")}>
-            <label>{f.label}{f.required ? " *" : ""}</label>
-            {f.type === "textarea" ? (
-              <textarea rows={3} value={vals[f.key] ?? ""} onChange={e => set(f.key, e.target.value)} />
-            ) : f.type === "select" ? (
-              <select value={vals[f.key] ?? ""} onChange={e => set(f.key, e.target.value)}>
-                <option value="">— เลือก —</option>
-                {f.options!.map(o => <option key={o}>{o}</option>)}
-              </select>
-            ) : (
-              <input type={f.type === "datetime" ? "datetime-local" : f.type === "number" ? "number" : f.type ?? "text"}
-                value={vals[f.key] ?? ""} onChange={e => set(f.key, e.target.value)} placeholder={f.placeholder} />
-            )}
+        <Modal title={rows.some(r => r.id === editing.id) ? "✏️ แก้ไขรายการ" : "➕ เพิ่มรายการ"} onClose={() => setEditing(null)} wide>
+          {fields.map(f => (
+            <div className="field" key={f.key}>
+              <label>{f.label}{f.required ? " *" : ""}</label>
+              {f.type === "select" ? (
+                <select value={String(editing[f.key] ?? "")} onChange={e => setEditing({ ...editing, [f.key]: e.target.value })}>
+                  <option value="">— เลือก —</option>
+                  {(f.options ?? []).map(o => <option key={o} value={o}>{o}</option>)}
+                </select>
+              ) : f.type === "textarea" ? (
+                <textarea rows={3} value={String(editing[f.key] ?? "")} onChange={e => setEditing({ ...editing, [f.key]: e.target.value })} />
+              ) : f.type === "datetime" ? (
+                <input type="datetime-local" value={String(editing[f.key] ?? "").slice(0, 16)}
+                  onChange={e => setEditing({ ...editing, [f.key]: e.target.value ? new Date(e.target.value).toISOString() : "" })} />
+              ) : (
+                <input placeholder={f.placeholder ?? ""} value={String(editing[f.key] ?? "")} onChange={e => setEditing({ ...editing, [f.key]: e.target.value })} />
+              )}
+            </div>
+          ))}
+          {filenFolder && filenConnected() && rows.some(r => r.id === editing.id) && (
+            <div className="card" style={{ gridColumn: "1 / -1" }}>
+              <div className="row" style={{ justifyContent: "space-between", flexWrap: "wrap" }}>
+                <strong>📎 ไฟล์แนบ ({(editing.atts ?? []).length})</strong>
+                <label className="btn" style={{ cursor: "pointer" }}>
+                  แนบไฟล์
+                  <input type="file" style={{ display: "none" }} onChange={e => { const f = e.target.files?.[0]; if (f) attach(f, editing.id); e.target.value = ""; }} />
+                </label>
+              </div>
+              <div style={{ display: "grid", gap: 6, marginTop: 8 }}>
+                {(editing.atts ?? []).map((a: any) => (
+                  <div className="row" key={a.id} style={{ justifyContent: "space-between" }}>
+                    <span className="muted" style={{ fontSize: ".85em" }}>{a.name}</span>
+                                        <button className="btn" onClick={() => downloadAttachment(a.path)}>ดาวน์โหลด</button>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+          <div className="row" style={{ gridColumn: "1 / -1" }}>
+            <button className="btn primary" onClick={saveDraft}>บันทึก</button>
+            <button className="btn" onClick={() => setEditing(null)}>ยกเลิก</button>
           </div>
-        ))}
-        <div className="field span2">
-          <label>ไฟล์แนบ (ภาพ / วิดีโอ / เอกสาร)</label>
-          <input type="file" multiple onChange={e => setFiles([...files, ...Array.from(e.target.files ?? [])])} />
-          {files.length > 0 && <div className="muted">รออัปโหลด: {files.map(f => f.name).join(", ")}</div>}
-          {initial && (initial.attachments ?? []).length > 0 && <AttachmentList atts={initial.attachments} />}
-        </div>
-      </div>
-      <div className="modal-foot">
-        <button className="btn" onClick={onClose}>ยกเลิก</button>
-        <button className="btn primary" disabled={busy} onClick={async () => {
-          const missing = fields.filter(f => f.required && !vals[f.key]);
-          if (missing.length) { alert("กรุณากรอก: " + missing.map(f => f.label).join(", ")); return; }
-          setBusy(true);
-          try { await onSave(vals, files, initial); onClose(); } finally { setBusy(false); }
-        }}>{busy ? "กำลังบันทึก..." : "บันทึก"}</button>
-      </div>
-    </Modal>
-  );
-}
+        </Modal>
+      )}
 
-export function AttachmentList({ atts }: { atts: Attachment[] }) {
-  const [busyId, setBusyId] = useState("");
-  return (
-    <span className="atts">
-      {atts.map(a => (
-        <button key={a.id} className="btn link" disabled={!!busyId} onClick={async () => {
-          setBusyId(a.id);
-          try {
-            let blob: Blob | undefined;
-            if (a.filenPath && filenConnected()) blob = await downloadAttachment(a.filenPath);
-            else if (a.localKey) blob = await idbGet(a.localKey);
-            if (!blob) { alert("ไม่พบไฟล์ในเครื่อง และไม่ได้เชื่อม Filen อยู่"); return; }
-            window.open(URL.createObjectURL(blob), "_blank");
-          } finally { setBusyId(""); }
-        }}>{busyId === a.id ? "..." : a.name}</button>
-      ))}
-    </span>
+      <div className="card">
+        <h3>📋 รายการทั้งหมด ({filtered.length})</h3>
+        <table>
+          <thead>
+            <tr>
+              {columns.map(c => <th key={c.key}>{c.label}</th>)}
+              <th></th>
+            </tr>
+          </thead>
+          <tbody>
+            {filtered.map(r => (
+              <tr key={r.id} data-rowid={r.id}>
+                {columns.map(c => <td key={c.key}>{cellOf(r, c)}</td>)}
+                <td>
+                  <span className="row" style={{ gap: 6, flexWrap: "nowrap" }}>
+                    {can.edit(session.role) && <button className="btn" onClick={() => setEditing({ ...r })}>แก้ไข</button>}
+                    {can.edit(session.role) && <button className="btn danger" onClick={() => removeRow(r.id)}>ลบ</button>}
+                  </span>
+                </td>
+              </tr>
+            ))}
+            {filtered.length === 0 && (
+              <tr><td colSpan={columns.length + 1} className="muted">ไม่พบรายการตามตัวกรอง</td></tr>
+            )}
+          </tbody>
+        </table>
+      </div>
+    </>
   );
 }
