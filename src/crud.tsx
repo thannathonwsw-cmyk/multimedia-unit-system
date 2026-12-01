@@ -16,6 +16,13 @@ function parseTable(text: string): string[][] {
 }
 
 const norm = (s: any) => String(s ?? "").toLowerCase().replace(/\s+/g, " ").trim();
+const toLocalInput = (iso?: string) => {
+  if (!iso) return "";
+  const d = new Date(iso);
+  if (isNaN(d.getTime())) return "";
+  const p = (n: number) => String(n).padStart(2, "0");
+  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}T${p(d.getHours())}:${p(d.getMinutes())}`;
+};
 const thShort = (d: string) => new Date(d + "T00:00:00").toLocaleDateString("th-TH", { day: "numeric", month: "short" });
 const segLabel = (s: any) => (s.endDate && s.endDate !== s.startDate ? `${thShort(s.startDate)}–${thShort(s.endDate)}` : thShort(s.startDate));
 
@@ -464,7 +471,7 @@ export default function CrudPage(props: any) {
               ) : f.type === "textarea" ? (
                 <textarea rows={3} value={String(editing[f.key] ?? "")} onChange={e => setEditing({ ...editing, [f.key]: e.target.value })} />
               ) : f.type === "datetime" ? (
-                <input type="datetime-local" value={String(editing[f.key] ?? "").slice(0, 16)}
+                <input type="datetime-local" value={toLocalInput(String(editing[f.key] ?? ""))}
                   onChange={e => setEditing({ ...editing, [f.key]: e.target.value ? new Date(e.target.value).toISOString() : "" })} />
               ) : (
                 <input placeholder={f.placeholder ?? ""} value={String(editing[f.key] ?? "")} onChange={e => setEditing({ ...editing, [f.key]: e.target.value })} />
