@@ -498,3 +498,13 @@ main.shell-main > * { grid-template-columns: minmax(0, 1fr) !important; }
   table { font-size: .85em; }
   .portal-cta .btn, .hero-cta .btn { width: 100%; }
 }
+
+/* ===== บังคับการ์ดทุกใบเลื่อนแนวนอนในตัวเอง (ไม่พึ่ง :has) ===== */
+main.shell-main .card {
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+  max-width: 100%;
+}
+main.shell-main .card table { min-width: 640px; }
+main.shell-main > * > * { min-width: 0; max-width: 100%; }
+main.shell-main .card .row { flex-wrap: wrap; }
