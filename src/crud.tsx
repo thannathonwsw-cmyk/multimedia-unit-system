@@ -1,6 +1,6 @@
 import React, { useMemo, useRef, useState } from "react";
 import { DB, Row, uid, nowISO } from "./types";
-import { Session, can } from "./lib/auth";
+import { can } from "./lib/auth";
 import { Badge, fmtDateTime, Modal, useFocusScroll } from "./ui";
 import { uploadAttachment, downloadAttachment, filenConnected } from "./lib/filen";
 
@@ -20,7 +20,7 @@ export default function CrudPage(props: any) {
     db, update, session, dbKey, title,
     fields = [] as FieldDef[], columns = [] as ColDef[],
     searchKeys = [] as string[], statusKey = "status", statusOptions,
-    filenFolder, above,
+    filenFolder,
   } = props;
 
   const rows: Row[] = (db[dbKey] ?? []) as Row[];
@@ -49,6 +49,21 @@ export default function CrudPage(props: any) {
       .slice()
       .sort((a, b) => String(b.receivedAt ?? b.createdAt ?? "").localeCompare(String(a.receivedAt ?? a.createdAt ?? "")));
   }, [rows, q, statusF, statusKey, searchKeys]);
+
+  const cols: ColDef[] = useMemo(() => {
+    const list = [...columns];
+    if (filenFolder && !list.some(c => c.key === "__atts")) {
+      list.push({
+        key: "__atts", label: "ไฟล์แนบ",
+        render: (r: Row) => (r.atts ?? []).length
+          ? <span className="row" style={{ gap: 4, flexWrap: "wrap" }}>{(r.atts ?? []).map((a: any) => (
+              <button key={a.id} className="btn" style={{ padding: "2px 8px", fontSize: ".78em" }} onClick={() => downloadAttachment(a.path)}>{a.name}</button>
+            ))}</span>
+          : "-",
+      });
+    }
+    return list;
+  }, [columns, filenFolder]);
 
   const blank = (): Row => {
     const r: Row = { id: uid(), createdAt: nowISO(), updatedAt: nowISO() };
@@ -87,9 +102,9 @@ export default function CrudPage(props: any) {
       if (i >= 0) mapIdx[f.key] = i;
     });
     if (!Object.keys(mapIdx).length) { alert("หัวตารางไม่ตรงกับช่องในระบบ — คอลัมน์ควรใช้ชื่อ: " + fields.map(f => f.label).join(", ")); return; }
-    const added: Row[] = matrix.slice(1).map(cols => {
+    const added: Row[] = matrix.slice(1).map(cols2 => {
       const r: Row = { id: uid(), createdAt: nowISO(), updatedAt: nowISO() };
-      for (const f of fields) r[f.key] = mapIdx[f.key] !== undefined ? (cols[mapIdx[f.key]] ?? "") : (f.type === "select" ? (f.options?.[0] ?? "") : "");
+      for (const f of fields) r[f.key] = mapIdx[f.key] !== undefined ? (cols2[mapIdx[f.key]] ?? "") : (f.type === "select" ? (f.options?.[0] ?? "") : "");
       return r;
     });
     update((d: DB) => ({ ...d, [dbKey]: [...added, ...(d[dbKey] as Row[])] }),
@@ -122,16 +137,19 @@ export default function CrudPage(props: any) {
         ...d,
         [dbKey]: (d[dbKey] as Row[]).map(r => (r.id === rowId ? { ...r, atts: [...(r.atts ?? []), att] } : r)),
       }), { action: "แนบไฟล์", entity: dbKey, summary: f.name });
-      setDraftAtt(rowId, att);
+      setEditing(d => (d && d.id === rowId ? { ...d, atts: [...(d.atts ?? []), att] } : d));
     } catch (e: any) { alert("แนบไฟล์ไม่สำเร็จ: " + (e?.message ?? e)); }
-  }
-  function setDraftAtt(rowId: string, att: any) {
-    setEditing(d => (d && d.id === rowId ? { ...d, atts: [...(d.atts ?? []), att] } : d));
   }
 
   const cellOf = (r: Row, c: ColDef) => {
     if (c.render) return c.render(r);
+    if (c.key === "assignee" || c.key === "assignees" || c.key === "assignee1" || String(c.label).includes("ผู้รับผิดชอบ")) {
+      const names = [r.assignee1, r.assignee2, r.assignee3].filter(Boolean);
+      if (names.length) return names.join(", ");
+    }
     const v = r[c.key];
+    if (typeof v === "string" && /^\d{4}-\d{2}-\d{2}T/.test(v)) return fmtDateTime(v);
+    if (typeof v === "string" && /^\d{4}-\d{2}-\d{2}$/.test(v)) return new Date(v + "T00:00:00").toLocaleDateString("th-TH", { day: "numeric", month: "short", year: "numeric" });
     if (c.type === "datetime") return v ? fmtDateTime(String(v)) : "-";
     if (c.badge) return <Badge>{String(v ?? "-")}</Badge>;
     return String(v ?? "-") || "-";
@@ -175,7 +193,6 @@ export default function CrudPage(props: any) {
             {statuses.map(s => <option key={s} value={s}>{s}</option>)}
           </select>
         </div>
-        {above}
       </div>
 
       {editing && (
@@ -211,7 +228,7 @@ export default function CrudPage(props: any) {
                 {(editing.atts ?? []).map((a: any) => (
                   <div className="row" key={a.id} style={{ justifyContent: "space-between" }}>
                     <span className="muted" style={{ fontSize: ".85em" }}>{a.name}</span>
-                                        <button className="btn" onClick={() => downloadAttachment(a.path)}>ดาวน์โหลด</button>
+                    <button className="btn" onClick={() => downloadAttachment(a.path)}>ดาวน์โหลด</button>
                   </div>
                 ))}
               </div>
@@ -229,14 +246,14 @@ export default function CrudPage(props: any) {
         <table>
           <thead>
             <tr>
-              {columns.map(c => <th key={c.key}>{c.label}</th>)}
+              {cols.map(c => <th key={c.key}>{c.label}</th>)}
               <th></th>
             </tr>
           </thead>
           <tbody>
             {filtered.map(r => (
               <tr key={r.id} data-rowid={r.id}>
-                {columns.map(c => <td key={c.key}>{cellOf(r, c)}</td>)}
+                {cols.map(c => <td key={c.key}>{cellOf(r, c)}</td>)}
                 <td>
                   <span className="row" style={{ gap: 6, flexWrap: "nowrap" }}>
                     {can.edit(session.role) && <button className="btn" onClick={() => setEditing({ ...r })}>แก้ไข</button>}
@@ -246,7 +263,7 @@ export default function CrudPage(props: any) {
               </tr>
             ))}
             {filtered.length === 0 && (
-              <tr><td colSpan={columns.length + 1} className="muted">ไม่พบรายการตามตัวกรอง</td></tr>
+              <tr><td colSpan={cols.length + 1} className="muted">ไม่พบรายการตามตัวกรอง</td></tr>
             )}
           </tbody>
         </table>
