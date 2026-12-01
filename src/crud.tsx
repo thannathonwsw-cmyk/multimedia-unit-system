@@ -15,6 +15,64 @@ function parseTable(text: string): string[][] {
   return lines.map(l => l.split(delim).map(c => c.trim().replace(/^"|"$/g, "")));
 }
 
+/* ===== ตัวแกะข้อมูลจากฟอร์ม Google/Excel ===== */
+const norm = (s: any) => String(s ?? "").toLowerCase().replace(/\s+/g, " ").trim();
+function parseTimeCell(v: any): string {
+  const m = String(v ?? "").match(/(\d{1,2})[:.](\d{2})(?::\d{2})?\s*(am|pm)?/i);
+  if (!m) return "";
+  let h = parseInt(m[1], 10);
+  const ap = (m[3] ?? "").toLowerCase();
+  if (ap === "pm" && h < 12) h += 12;
+  if (ap === "am" && h === 12) h = 0;
+  return `${String(h).padStart(2, "0")}:${m[2]}`;
+}
+function parseDateCell(v: any): string {
+  if (v == null || v === "") return "";
+  if (typeof v === "number" && v > 20000 && v < 80000) {
+    const d = new Date(Math.round((v - 25569) * 86400000));
+    return `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, "0")}-${String(d.getUTCDate()).padStart(2, "0")}`;
+  }
+  const s = String(v).trim();
+  let m = s.match(/^(\d{4})-(\d{2})-(\d{2})/);
+  if (m) return `${m[1]}-${m[2]}-${m[3]}`;
+  m = s.match(/^(\d{1,2})[/\-.](\d{1,2})[/\-.](\d{2,4})/);
+  if (m) {
+    let a = +m[1], b = +m[2], y = +m[3];
+    if (y < 100) y += 2000;
+    if (y > 2400) y -= 543;
+    let d = a, mo = b;
+    if (b > 12 && a <= 12) { d = b; mo = a; }
+    return `${y}-${String(mo).padStart(2, "0")}-${String(d).padStart(2, "0")}`;
+  }
+  return "";
+}
+function parseDateTimeCell(v: any): string {
+  const s = String(v ?? "").trim();
+  const d = parseDateCell(s);
+  if (!d) return "";
+  const t = parseTimeCell(s.replace(/^[\d/\-.]+/, "")) || "00:00";
+  return new Date(`${d}T${t}:00`).toISOString();
+}
+const splitMulti = (v: any): string[] => String(v ?? "").split(/[,;\n]/).map(x => x.trim()).filter(Boolean);
+
+const IMPORT_TARGETS: { key: string; syn: string[]; kind: string }[] = [
+  { key: "receivedAt", syn: ["ประทับเวลา", "timestamp", "วันที่บันทึก", "เวลาบันทึก"], kind: "datetime" },
+  { key: "requesterName", syn: ["ชื่อผู้รับบริการ", "ชื่อผู้ขอรับบริการ", "ชื่อผู้ขอ", "ชื่อ-นามสกุล", "ชื่อ"], kind: "text" },
+  { key: "requesterDept", syn: ["หน่วยงาน", "สังกัด", "องค์กร"], kind: "text" },
+  { key: "contact", syn: ["เบอร์โทรศัพท์หน่วยงานผู้ขอบริการ", "เบอร์โทร", "โทรศัพท์", "contact"], kind: "text" },
+  { key: "servicesMM", syn: ["รูปแบบการขอรับบริการ", "งานสื่อมัลติมีเดีย", "สื่อมัลติมีเดีย"], kind: "multi" },
+  { key: "servicesAV", syn: ["งานสื่อโสตทัศนูปกรณ์", "งานโสตทัศนูปกรณ์", "โสตทัศนูปกรณ์"], kind: "multi" },
+  { key: "assignees", syn: ["ผู้รับผิดชอบงาน", "ผู้รับผิดชอบ"], kind: "assignees" },
+  { key: "serviceDate", syn: ["วันที่ต้องการใช้บริการ", "วันที่ต้องการรับชิ้นงาน", "วันที่ใช้บริการ", "วันที่"], kind: "date" },
+  { key: "timeFrom", syn: ["เวลาเริ่มต้น", "เวลาเริ่ม"], kind: "time" },
+  { key: "timeTo", syn: ["เวลาสิ้นสุด", "เวลาเลิก"], kind: "time" },
+  { key: "detail", syn: ["ข้อมูลรายละเอียดของงาน", "รายละเอียดของงาน", "รายละเอียด"], kind: "text" },
+  { key: "status", syn: ["สถานะ"], kind: "text" },
+  { key: "title", syn: ["หัวข้องาน", "หัวข้อ", "ชื่อเรื่อง"], kind: "text" },
+  { key: "workType", syn: ["ประเภทงาน", "ประเภท"], kind: "text" },
+  { key: "notes", syn: ["หมายเหตุ"], kind: "text" },
+];
+
 export default function CrudPage(props: any) {
   const {
     db, update, session, dbKey, title,
@@ -29,6 +87,9 @@ export default function CrudPage(props: any) {
   const [editing, setEditing] = useState<Row | null>(null);
   const [showImport, setShowImport] = useState(false);
   const [paste, setPaste] = useState("");
+  const [preview, setPreview] = useState<{ rows: Row[]; unmapped: string[] } | null>(null);
+  const [defStatus, setDefStatus] = useState("ใหม่");
+  const [dedupe, setDedupe] = useState(true);
   const fileRef = useRef<HTMLInputElement | null>(null);
   useFocusScroll(rows.length);
 
@@ -65,6 +126,97 @@ export default function CrudPage(props: any) {
     return list;
   }, [columns, filenFolder]);
 
+  /* ===== สร้างแถวจากเมทริกซ์ฟอร์ม ===== */
+  function buildImport(matrix: string[][]): { rows: Row[]; unmapped: string[] } {
+    if (matrix.length < 2) return { rows: [], unmapped: [] };
+    const header = matrix[0].map(norm);
+    const used = new Set<number>();
+    const idx: Record<string, number> = {};
+    for (const t of IMPORT_TARGETS) {
+      for (let i = 0; i < header.length; i++) {
+        if (used.has(i) || !header[i]) continue;
+        if (t.syn.some(s => header[i] === s || header[i].includes(s) || (s.length >= 4 && s.includes(header[i])))) {
+          idx[t.key] = i; used.add(i); break;
+        }
+      }
+    }
+    fields.forEach(f => {
+      if (idx[f.key] !== undefined) return;
+      const i = header.findIndex((h, j) => !used.has(j) && (h === norm(f.label) || h === norm(f.key)));
+      if (i >= 0) { idx[f.key] = i; used.add(i); }
+    });
+    const unmapped = matrix[0].filter((_, i) => !used.has(i) && String(matrix[0][i] ?? "").trim());
+    const out: Row[] = [];
+    for (const cols2 of matrix.slice(1)) {
+      const get = (k: string) => (idx[k] !== undefined ? cols2[idx[k]] : undefined);
+      const mm = splitMulti(get("servicesMM"));
+      const av = splitMulti(get("servicesAV"));
+      const rawNames = splitMulti(get("assignees"));
+      const matched: string[] = [];
+      for (const n of rawNames) {
+        const s = db.staff.find(st => `${st.firstName} ${st.lastName}`.includes(n) || st.firstName === n || st.lastName === n);
+        matched.push(s ? `${s.firstName} ${s.lastName}` : n);
+      }
+      const sd = parseDateCell(get("serviceDate"));
+      const tf = parseTimeCell(get("timeFrom")) || "09:00";
+      const tt = parseTimeCell(get("timeTo"));
+      const recv = parseDateTimeCell(get("receivedAt")) || nowISO();
+      const detail = String(get("detail") ?? "").trim();
+      const name = String(get("requesterName") ?? "").trim();
+      const dept = String(get("requesterDept") ?? "").trim();
+      if (!name && !dept && !mm.length && !av.length && !detail) continue;
+      const services = [...mm, ...av];
+      const r: Row = {
+        id: uid(), createdAt: nowISO(), updatedAt: nowISO(), source: "import",
+        receivedAt: recv,
+        dueAt: sd ? new Date(`${sd}T${tf}:00`).toISOString() : undefined,
+        requesterName: name, requesterDept: dept,
+        contact: String(get("contact") ?? "").trim(),
+        servicesMM: mm, servicesAV: av,
+        serviceDate: sd, timeFrom: parseTimeCell(get("timeFrom")), timeTo: tt,
+        assignee1: matched[0] ?? "", assignee2: matched[1] ?? "", assignee3: matched[2] ?? "",
+        description: detail,
+        title: String(get("title") ?? "").trim() || services.join(", ").slice(0, 120) || detail.slice(0, 60) || "นำเข้าจากฟอร์ม",
+        workType: String(get("workType") ?? "").trim() || (mm.length ? "สื่อมัลติมีเดีย" : av.length ? "โสตทัศนูปกรณ์" : ""),
+        status: String(get("status") ?? "").trim() || defStatus,
+        notes: String(get("notes") ?? "").trim() || "นำเข้าจาก Google Form / Excel",
+      };
+      out.push(r);
+    }
+    return { rows: out, unmapped };
+  }
+
+  function confirmImport() {
+    if (!preview) return;
+    let add = preview.rows;
+    if (dedupe) {
+      const keyOf = (r: Row) => `${r.requesterName}|${r.serviceDate}|${r.title}`;
+      const exist = new Set(rows.map(keyOf));
+      add = add.filter(r => !exist.has(keyOf(r)));
+    }
+    if (!add.length) { alert("ไม่มีรายการใหม่ (ซ้ำทั้งหมดหรือว่าง)"); setPreview(null); return; }
+    update((d: DB) => ({ ...d, [dbKey]: [...add, ...(d[dbKey] as Row[])] }),
+      { action: "นำเข้ารายการ", entity: dbKey, summary: `${add.length} รายการจากฟอร์ม` });
+    alert(`นำเข้าสำเร็จ ${add.length} รายการ`);
+    setPreview(null); setPaste(""); setShowImport(false);
+  }
+
+  async function onFile(f: File) {
+    const name = f.name.toLowerCase();
+    if (name.endsWith(".xlsx") || name.endsWith(".xls")) {
+      try {
+        const X: any = await import("xlsx");
+        const wb = X.read(await f.arrayBuffer(), { type: "array" });
+        const ws = wb.Sheets[wb.SheetNames[0]];
+        setPreview(buildImport(X.utils.sheet_to_json(ws, { header: 1, raw: false, defval: "" }) as string[][]));
+      } catch (e: any) {
+        alert("อ่านไฟล์ Excel ไม่สำเร็จ: " + (e?.message ?? e) + " — ลองบันทึกเป็น .csv หรือใช้การวางข้อความ");
+      }
+      return;
+    }
+    setPreview(buildImport(parseTable(await f.text())));
+  }
+
   const blank = (): Row => {
     const r: Row = { id: uid(), createdAt: nowISO(), updatedAt: nowISO() };
     for (const f of fields) r[f.key] = f.type === "select" ? (f.options?.[0] ?? "") : "";
@@ -91,42 +243,6 @@ export default function CrudPage(props: any) {
     if (!confirm("ลบรายการนี้?")) return;
     update((d: DB) => ({ ...d, [dbKey]: (d[dbKey] as Row[]).filter(r => r.id !== id) }),
       { action: "ลบรายการ", entity: dbKey, summary: id });
-  }
-
-  function importMatrix(matrix: string[][]) {
-    if (matrix.length < 2) { alert("ไม่พบแถวข้อมูล (ต้องมีหัวตาราง + อย่างน้อย 1 แถว)"); return; }
-    const header = matrix[0];
-    const mapIdx: Record<string, number> = {};
-    fields.forEach(f => {
-      const i = header.findIndex(h => h === f.label || h === f.key);
-      if (i >= 0) mapIdx[f.key] = i;
-    });
-    if (!Object.keys(mapIdx).length) { alert("หัวตารางไม่ตรงกับช่องในระบบ — คอลัมน์ควรใช้ชื่อ: " + fields.map(f => f.label).join(", ")); return; }
-    const added: Row[] = matrix.slice(1).map(cols2 => {
-      const r: Row = { id: uid(), createdAt: nowISO(), updatedAt: nowISO() };
-      for (const f of fields) r[f.key] = mapIdx[f.key] !== undefined ? (cols2[mapIdx[f.key]] ?? "") : (f.type === "select" ? (f.options?.[0] ?? "") : "");
-      return r;
-    });
-    update((d: DB) => ({ ...d, [dbKey]: [...added, ...(d[dbKey] as Row[])] }),
-      { action: "นำเข้ารายการ", entity: dbKey, summary: `${added.length} รายการ` });
-    setPaste(""); setShowImport(false);
-    alert(`นำเข้าสำเร็จ ${added.length} รายการ`);
-  }
-
-  async function onFile(f: File) {
-    const name = f.name.toLowerCase();
-    if (name.endsWith(".xlsx") || name.endsWith(".xls")) {
-      try {
-        const X: any = await import(/* @vite-ignore */ "xlsx");
-        const wb = X.read(await f.arrayBuffer(), { type: "array" });
-        const ws = wb.Sheets[wb.SheetNames[0]];
-        importMatrix(X.utils.sheet_to_json(ws, { header: 1, raw: false }) as string[][]);
-      } catch {
-        alert("อ่านไฟล์ Excel ในเบราว์เซอร์นี้ไม่ได้ — กรุณาบันทึกไฟล์เป็น .csv แล้วนำเข้าอีกครั้ง หรือใช้การวางข้อความ");
-      }
-      return;
-    }
-    importMatrix(parseTable(await f.text()));
   }
 
   async function attach(f: File, rowId: string) {
@@ -175,13 +291,54 @@ export default function CrudPage(props: any) {
             </label>
           </div>
         )}
-        {showImport && (
+        {showImport && !preview && (
           <div style={{ marginTop: 10, display: "grid", gap: 8 }}>
-            <textarea rows={5} placeholder={"วางตารางจาก Excel/Sheets ได้เลย (แถวแรก = หัวคอลัมน์)\n" + fields.map(f => f.label).join("\t")}
+            <textarea rows={5} placeholder={"วางตารางจาก Excel/Sheets ได้เลย (แถวแรก = หัวคอลัมน์)\nระบบจับคู่หัวคอลัมน์อัตโนมัติ: ประทับเวลา / ชื่อผู้รับบริการ / หน่วยงาน / รูปแบบการขอรับบริการ / ผู้รับผิดชอบงาน / วันที่ / เวลา"}
               value={paste} onChange={e => setPaste(e.target.value)} />
             <div className="row">
-              <button className="btn primary" onClick={() => importMatrix(parseTable(paste))}>นำเข้าข้อความที่วาง</button>
+              <button className="btn primary" onClick={() => setPreview(buildImport(parseTable(paste)))}>ตรวจและพรีวิวก่อนนำเข้า</button>
               <button className="btn" onClick={() => { setShowImport(false); setPaste(""); }}>ยกเลิก</button>
+            </div>
+          </div>
+        )}
+        {preview && (
+          <div className="card" style={{ marginTop: 10, borderColor: "var(--accent)" }}>
+            <div className="row" style={{ justifyContent: "space-between", flexWrap: "wrap" }}>
+              <strong>🔎 พรีวิวการนำเข้า: พบ {preview.rows.length} แถวที่ใช้ได้</strong>
+              <button className="btn" onClick={() => setPreview(null)}>← แก้ไขแหล่งข้อมูล</button>
+            </div>
+            {preview.unmapped.length > 0 && (
+              <p className="muted" style={{ fontSize: ".85em" }}>คอลัมน์ที่ไม่รู้จัก (จะข้าม): {preview.unmapped.join(", ")}</p>
+            )}
+            <div className="row" style={{ gap: 12, flexWrap: "wrap", marginTop: 8 }}>
+              <label className="muted" style={{ display: "flex", gap: 6, alignItems: "center" }}>
+                สถานะแถวที่ว่าง:
+                <select style={{ width: "auto" }} value={defStatus} onChange={e => setDefStatus(e.target.value)}>
+                  {["ใหม่", "รับเรื่องแล้ว", "กำลังดำเนินการ", "เสร็จสิ้น"].map(s => <option key={s}>{s}</option>)}
+                </select>
+              </label>
+              <label className="muted" style={{ display: "flex", gap: 6, alignItems: "center" }}>
+                <input type="checkbox" checked={dedupe} onChange={e => setDedupe(e.target.checked)} /> ข้ามรายการซ้ำ (ชื่อ+วันที่+หัวข้อ)
+              </label>
+            </div>
+            <table style={{ marginTop: 10 }}>
+              <thead><tr><th>ผู้ขอ</th><th>หน่วยงาน</th><th>บริการ</th><th>วันที่/เวลา</th><th>ผู้รับผิดชอบ</th></tr></thead>
+              <tbody>
+                {preview.rows.slice(0, 6).map(r => (
+                  <tr key={r.id}>
+                    <td>{r.requesterName || "-"}</td>
+                    <td>{r.requesterDept || "-"}</td>
+                    <td style={{ maxWidth: 260 }}>{r.title}</td>
+                    <td>{r.serviceDate || "-"} {r.timeFrom || ""}{r.timeTo ? `–${r.timeTo}` : ""}</td>
+                    <td>{[r.assignee1, r.assignee2, r.assignee3].filter(Boolean).join(", ") || "-"}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+            {preview.rows.length > 6 && <p className="muted" style={{ fontSize: ".85em" }}>…และอีก {preview.rows.length - 6} แถว</p>}
+            <div className="row" style={{ marginTop: 10 }}>
+              <button className="btn primary" onClick={confirmImport}>✅ ยืนยันนำเข้า {preview.rows.length} รายการ</button>
+              <button className="btn" onClick={() => setPreview(null)}>ยกเลิก</button>
             </div>
           </div>
         )}
