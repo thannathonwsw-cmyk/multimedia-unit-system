@@ -473,3 +473,28 @@ tbody tr:hover { background: color-mix(in srgb, var(--accent) 7%, transparent); 
 /* ===== จังหวะระยะห่าง统一的ทุกแท็บ: การ์ดหัว/นำเข้า/ค้นหา/ตาราง ไม่ชิดกัน ===== */
 main.shell-main > * { display: grid; gap: 16px; align-content: start; }
 main.shell-main > * > .card + .card { margin-top: 0; }
+
+/* ===== Responsive hardening: ทุกกริด/การ์ดย่อตามจอ ===== */
+.app-body, .app-body > * { min-width: 0; max-width: 100%; }
+main.shell-main, main.shell-main > * { min-width: 0; max-width: 100%; }
+main.shell-main > * { grid-template-columns: minmax(0, 1fr) !important; }
+.card { min-width: 0; max-width: 100%; }
+.mms-topbar, .page-head, .shell-brandrow, .mms-actions { min-width: 0; max-width: 100%; }
+
+/* ตารางเลื่อนแนวนอนภายในการ์ด ไม่撑หน้าเว็บ */
+.card:has(> table), .card:has(> div > table) { overflow-x: auto; -webkit-overflow-scrolling: touch; }
+.card > table, .card > div > table { min-width: 560px; }
+
+@media (max-width: 960px) {
+  .app-shell, .app-shell.side-mini { padding: 10px 10px 0 !important; }
+  .app-body { width: 100%; }
+}
+@media (max-width: 640px) {
+  /* ฟอร์ม/กริดสอง-สามคอลัมน์แบบ inline ยุบเป็นคอลัมน์เดียวบนมือถือ */
+  div[style*="1fr 1fr"] { grid-template-columns: 1fr !important; }
+  .dash-cols, .pub-cal, .portal-hero2 { grid-template-columns: 1fr !important; }
+  .page-head { flex-wrap: wrap; }
+  .page-head-date { margin-left: 0; width: 100%; text-align: left; }
+  table { font-size: .85em; }
+  .portal-cta .btn, .hero-cta .btn { width: 100%; }
+}
