@@ -68,7 +68,7 @@ export const WORK_TYPES = ["ถ่ายภาพ", "ถ่ายวิดีโ
 export const WORK_CATEGORIES = ["ถ่ายทำ", "ตัดต่อ", "โมชันกราฟิก", "บันทึกเสียง", "ออกแบบกราฟิก", "ประชุม/ประสานงาน", "จัดเตรียมอุปกรณ์", "ส่งมอบงาน", "อื่น ๆ"];
 export const PORTFOLIO_CATEGORIES = ["ประชาสัมพันธ์", "อบรม/สอน", "พิธีการ", "แนะนำหน่วยงาน", "สัมภาษณ์", "โมชันกราฟิก", "อื่น ๆ"];
 
-export interface ClinicCell { text: string; cancelled?: boolean; note?: string; cover?: string }
+export interface ClinicCell { text: string; items?: string[]; cancelled?: boolean; note?: string; cover?: string }
 export interface ClinicRow { id: string; label: string; color: string; staffId?: string; cells: Record<string, ClinicCell> }
 export interface ClinicMonth { id: string; label?: string; rows: ClinicRow[]; updatedAt?: string }
 export const DEFAULT_CLINIC_PRESETS = [

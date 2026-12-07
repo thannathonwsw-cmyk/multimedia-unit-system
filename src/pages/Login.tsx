@@ -125,6 +125,27 @@ export default function Login({ db, update, onLoggedIn, onLoginFail }: Props) {
     for (const a of db.assets) for (const b of (a.borrows ?? [])) {
       if (!b.returnedAt && b.dueAt) evs.push({ date: b.dueAt, title: `คืน: ${a.name}`, persons: [b.borrower], color: colorOf(b.borrower), time: b.dueAt });
     }
+    for (const m of (db.clinic ?? [])) {
+      const [yy, mm] = m.id.split("-").map(Number);
+      const days = new Date(yy, mm, 0).getDate();
+      for (let d = 1; d <= days; d++) {
+        const dow = new Date(yy, mm - 1, d).getDay();
+        if (dow < 1 || dow > 5) continue;
+        const k = `${yy}-${String(mm).padStart(2, "0")}-${String(d).padStart(2, "0")}`;
+        for (const r of m.rows) {
+          const staff = db.staff.find(s => s.id === r.staffId);
+          const pname = staff ? `${staff.firstName} ${staff.lastName}` : r.label;
+          for (const sl of ["am", "pm"]) {
+            const cell = r.cells[`${dow}-${sl}`];
+            if (!cell || cell.cancelled) continue;
+            const txt = cell.items?.length ? cell.items.join(", ") : (cell.text ?? "");
+            if (!txt.trim()) continue;
+            const t = sl === "am" ? "08:00" : "13:00";
+            evs.push({ date: new Date(`${k}T${t}:00`).toISOString(), title: `เวรคลินิก ${r.label}: ${txt}`, persons: [pname], color: staff?.color || r.color, time: new Date(`${k}T${t}:00`).toISOString() });
+          }
+        }
+      }
+    }
     return evs;
   }, [db, staffNames]);
 

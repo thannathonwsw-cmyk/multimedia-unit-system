@@ -104,6 +104,34 @@ export default function Dashboard({ db, session, goTab, mine, update }: Props) {
       if (!b.dueAt || b.returnedAt) continue;
       evs.push({ id: "b" + b.id, kind: "กำหนดคืน", title: a.name, date: b.dueAt, from: b.dueAt, persons: [b.borrower], color: colorOf(b.borrower) });
     }
+        for (const m of (db.clinic ?? [])) {
+      const [yy, mm] = m.id.split("-").map(Number);
+      const days = new Date(yy, mm, 0).getDate();
+      for (let d = 1; d <= days; d++) {
+        const dow = new Date(yy, mm - 1, d).getDay();
+        if (dow < 1 || dow > 5) continue;
+        const k = `${yy}-${String(mm).padStart(2, "0")}-${String(d).padStart(2, "0")}`;
+        for (const r of m.rows) {
+          const staff = db.staff.find(s => s.id === r.staffId);
+          const pname = staff ? `${staff.firstName} ${staff.lastName}` : r.label;
+          const pcolor = staff?.color || r.color;
+          for (const sl of [{ k: "am", t: "08:00", e: "12:00" }, { k: "pm", t: "13:00", e: "16:00" }]) {
+            const cell = r.cells[`${dow}-${sl.k}`];
+            if (!cell || cell.cancelled) continue;
+            const txt = cell.items?.length ? cell.items.join(", ") : (cell.text ?? "");
+            if (!txt.trim()) continue;
+            evs.push({
+              id: `cl${m.id}${r.id}${k}${sl.k}`, kind: "เวรคลินิก",
+              title: `${r.label}: ${txt}`,
+              date: new Date(`${k}T${sl.t}:00`).toISOString(),
+              from: `${k}T${sl.t}:00`, to: `${k}T${sl.e}:00`,
+              persons: [pname], color: pcolor,
+              status: cell.cover ? `แทน: ${cell.cover}` : undefined,
+            });
+          }
+        }
+      }
+    }
     for (const e of ((db.portal as any)?.events ?? [])) {
       const s = new Date(e.date + "T00:00:00");
       const en = e.endDate ? new Date(e.endDate + "T00:00:00") : s;

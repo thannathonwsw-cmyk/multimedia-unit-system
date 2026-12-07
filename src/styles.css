@@ -579,3 +579,13 @@ main.shell-main .card .row { flex-wrap: wrap; }
   .clinic-table th, .clinic-table td, .clinic-celltext, .clinic-note, .clinic-cover { color: #000 !important; border-color: #444 !important; }
   .clinic-table thead th { background: #eee !important; }
 }
+
+/* ===== ขัดเกลาตารางเวร: คอลัมน์ชื่อปักซ้าย + チップคลินิก ===== */
+.clinic-table { min-width: 1080px; }
+.clinic-name-head, .clinic-rowlabel { position: sticky; left: 0; z-index: 2; min-width: 110px; max-width: 130px; }
+.clinic-name-head { background: var(--glass-strong); }
+.clinic-rowlabel { font-size: .82em; line-height: 1.35; }
+.clinic-slot em { display: block; font-style: normal; font-size: .8em; color: var(--muted); font-weight: 400; }
+.clinic-cell { font-size: .76em; line-height: 1.45; }
+.clinic-chip { display: inline-flex; align-items: center; gap: 6px; }
+.chip-x { border: 0; background: transparent; color: var(--red); cursor: pointer; font-size: .9em; padding: 0 2px; }
