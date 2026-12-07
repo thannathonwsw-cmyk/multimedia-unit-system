@@ -143,7 +143,11 @@ export default function Dashboard({ db, session, goTab, mine, update }: Props) {
     return evs;
   }, [db, staffNames]);
 
-  const events = useMemo(() => (mine && myName ? allEvents.filter(e => e.persons.includes(myName)) : allEvents), [allEvents, mine, myName]);
+  const [calKind, setCalKind] = useState<"all" | "work" | "clinic">("all");
+  const shownEvents = useMemo(() => {
+    const base = mine && myName ? allEvents.filter(e => e.persons.includes(myName)) : allEvents;
+    return base.filter(e => (calKind === "all" ? true : calKind === "clinic" ? e.kind === "เวรคลินิก" : e.kind !== "เวรคลินิก"));
+  }, [allEvents, mine, myName, calKind]);
 
   const dayKey = (iso: string) => { const d = new Date(iso); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; };
   const hhmm = (iso?: string) => (iso ? new Date(iso).toTimeString().slice(0, 5) : "");
@@ -153,9 +157,9 @@ export default function Dashboard({ db, session, goTab, mine, update }: Props) {
   const daysIn = new Date(cursor.y, cursor.m + 1, 0).getDate();
   const cells: (number | null)[] = [...Array(startIdx).fill(null), ...Array.from({ length: daysIn }, (_, i) => i + 1)];
   const monthPrefix = `${cursor.y}-${String(cursor.m + 1).padStart(2, "0")}`;
-  const evOf = (day: number) => events.filter(e => dayKey(e.date) === `${monthPrefix}-${String(day).padStart(2, "0")}`);
+  const evOf = (day: number) => shownEvents.filter(e => dayKey(e.date) === `${monthPrefix}-${String(day).padStart(2, "0")}`);
   const todayKey = dayKey(new Date().toISOString());
-  const dayEvents = dayView ? events.filter(e => dayKey(e.date) === dayView).sort((a, b) => (a.from ?? "99").localeCompare(b.from ?? "99")) : [];
+  const dayEvents = dayView ? shownEvents.filter(e => dayKey(e.date) === dayView).sort((a, b) => (a.from ?? "99").localeCompare(b.from ?? "99")) : [];
 
   const ongoing = db.requests.filter(r => r.status === "กำลังดำเนินการ");
   const alerts = computeAlerts(db).filter(a => !mine || !myName || (a.persons ?? []).includes(myName));
@@ -241,6 +245,11 @@ export default function Dashboard({ db, session, goTab, mine, update }: Props) {
 
       <div className="dash-cols" style={{ display: "grid", gridTemplateColumns: "minmax(0, 1.4fr) minmax(0, 1fr)", gap: 14 }}>
         <div className="card">
+          <div className="seg" style={{ marginBottom: 10 }}>
+            <button className={calKind === "all" ? "on" : ""} onClick={() => setCalKind("all")}>ทั้งหมด</button>
+            <button className={calKind === "work" ? "on" : ""} onClick={() => setCalKind("work")}>งานทั่วไปของหน่วย</button>
+            <button className={calKind === "clinic" ? "on" : ""} onClick={() => setCalKind("clinic")}>📷 งานถ่ายภาพคลินิก</button>
+          </div>
           {!dayView ? (
             <>
               <div className="row" style={{ justifyContent: "space-between" }}>

@@ -108,7 +108,7 @@ export default function Login({ db, update, onLoggedIn, onLoginFail }: Props) {
   const dayKey = (iso: string) => { const d = new Date(iso); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; };
 
   const pubEvents = useMemo(() => {
-    const evs: { date: string; title: string; persons: string[]; color: string; time?: string }[] = [];
+    const evs: { date: string; title: string; persons: string[]; color: string; time?: string; clinic?: boolean }[] = [];
     for (const r of db.requests) {
       const persons = [r.assignee1, r.assignee2, r.assignee3].filter(Boolean) as string[];
       if (r.dueAt && !["เสร็จสิ้น", "ยกเลิก"].includes(r.status)) evs.push({ date: r.dueAt, title: r.title, persons, color: colorOf(persons[0]), time: r.dueAt });
@@ -141,13 +141,15 @@ export default function Login({ db, update, onLoggedIn, onLoginFail }: Props) {
             const txt = cell.items?.length ? cell.items.join(", ") : (cell.text ?? "");
             if (!txt.trim()) continue;
             const t = sl === "am" ? "08:00" : "13:00";
-            evs.push({ date: new Date(`${k}T${t}:00`).toISOString(), title: `เวรคลินิก ${r.label}: ${txt}`, persons: [pname], color: staff?.color || r.color, time: new Date(`${k}T${t}:00`).toISOString() });
+            evs.push({ date: new Date(`${k}T${t}:00`).toISOString(), title: `เวรคลินิก ${r.label}: ${txt}`, persons: [pname], color: staff?.color || r.color, time: new Date(`${k}T${t}:00`).toISOString(), clinic: true });
           }
         }
       }
     }
     return evs;
   }, [db, staffNames]);
+    const [pubKind, setPubKind] = useState<"all" | "work" | "clinic">("all");
+  const pubShown = useMemo(() => pubEvents.filter(e => pubKind === "all" ? true : pubKind === "clinic" ? !!e.clinic : !e.clinic), [pubEvents, pubKind]);
 
   const calEntries = useMemo(() => {
     const out: { date: string; title: string; kind: string; color: string }[] = [];
@@ -170,11 +172,11 @@ export default function Login({ db, update, onLoggedIn, onLoginFail }: Props) {
 
   const pubDayItems = pubDay ? [
     ...calEntries.filter(c => c.date === pubDay).map(c => ({ title: c.title, color: c.color, sub: c.kind === "holiday" ? "วันหยุดราชการ" : c.kind === "unit" ? "งานหน่วย" : "กิจกรรม", persons: [] as string[] })),
-    ...pubEvents.filter(e => dayKey(e.date) === pubDay).map(e => ({ title: e.title, color: e.color, sub: e.time ? new Date(e.time).toTimeString().slice(0, 5) + " น." : "งานบริการ", persons: e.persons })),
+    ...pubShown.filter(e => dayKey(e.date) === pubDay).map(e => ({ title: e.title, color: e.color, sub: e.time ? new Date(e.time).toTimeString().slice(0, 5) + " น." : "งานบริการ", persons: e.persons })),
   ] : [];
 
   const upcoming = [
-    ...pubEvents.map(e => ({ ...e, kind: "work" })),
+    ...pubShown.map(e => ({ ...e, kind: "work" })),
     ...calEntries.map(e => ({ date: e.date + "T00:00:00", title: e.title, persons: [] as string[], color: e.color, kind: e.kind, time: undefined as string | undefined })),
   ]
     .filter(e => { const t = new Date(e.date).getTime(); const n = Date.now(); return t >= n - 86400000 && t <= n + 7 * 86400000; })
@@ -639,6 +641,11 @@ export default function Login({ db, update, onLoggedIn, onLoginFail }: Props) {
       <section className="card">
         <h2>🗓️ ปฏิทินการปฏิบัติงานของหน่วย</h2>
         <p className="muted">จุดสี = สีประจำตัวผู้รับผิดชอบ • เซลล์ชมพู = วันหยุด • แตะวันที่เพื่อดูรายละเอียด</p>
+                <div className="seg" style={{ marginTop: 10 }}>
+          <button className={pubKind === "all" ? "on" : ""} onClick={() => setPubKind("all")}>ทั้งหมด</button>
+          <button className={pubKind === "work" ? "on" : ""} onClick={() => setPubKind("work")}>งานทั่วไปของหน่วย</button>
+          <button className={pubKind === "clinic" ? "on" : ""} onClick={() => setPubKind("clinic")}>📷 งานถ่ายภาพคลินิก</button>
+        </div>
         <div className="pub-cal" style={{ marginTop: 12 }}>
           <div>
             <div className="row" style={{ justifyContent: "space-between" }}>
@@ -656,7 +663,7 @@ export default function Login({ db, update, onLoggedIn, onLoginFail }: Props) {
                 const key = `${pubPrefix}-${String(d).padStart(2, "0")}`;
                 const hol = calEntries.some(c => c.date === key && c.kind === "holiday");
                 const colors = Array.from(new Set([
-                  ...pubEvents.filter(e => dayKey(e.date) === key).map(e => e.color),
+                  ...pubShown.filter(e => dayKey(e.date) === key).map(e => e.color),
                   ...calEntries.filter(c => c.date === key).map(c => c.color),
                 ])).slice(0, 4);
                 return (

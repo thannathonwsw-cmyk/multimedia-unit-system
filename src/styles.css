@@ -589,3 +589,12 @@ main.shell-main .card .row { flex-wrap: wrap; }
 .clinic-cell { font-size: .76em; line-height: 1.45; }
 .clinic-chip { display: inline-flex; align-items: center; gap: 6px; }
 .chip-x { border: 0; background: transparent; color: var(--red); cursor: pointer; font-size: .9em; padding: 0 2px; }
+
+/* ===== ตารางเวร: ตัวอักษรอ่านสบาย ===== */
+.clinic-table { font-size: .95em; min-width: 1280px; }
+.clinic-table th, .clinic-table td { padding: 9px 10px; }
+.clinic-cell { font-size: .9em; line-height: 1.55; min-width: 132px; }
+.clinic-rowlabel { font-size: .95em; }
+.clinic-slot em { font-size: .85em; }
+.clinic-title { font-size: 1.05em; }
+.clinic-note, .clinic-cover { font-size: .88em; }

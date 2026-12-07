@@ -43,35 +43,10 @@ function ink(hex: string) {
 const c = (text: string): ClinicCell => ({ text });
 
 function seedMonth(id: string, db: DB): ClinicMonth {
-  const P = DEFAULT_CLINIC_PRESETS;
-  const sf = (n: string) => db.staff.find(s => s.firstName.includes(n) || n.includes(s.firstName))?.id;
-  const mk = (label: string, color: string, cells: Record<string, ClinicCell>, staffId?: string): ClinicRow => ({ id: uid(), label, color, staffId, cells });
-  const rows: ClinicRow[] = [
-    mk("วิทูร", ROW_COLORS[0], { "3-am": c(P[5]), "3-pm": c(P[5]), "5-am": c(P[5]), "5-pm": c(P[5]) }, sf("วิทูร")),
-    mk("อุทัย", ROW_COLORS[1], {
-      "1-am": c(P[0]), "1-pm": c(P[0]), "2-am": c(P[1]), "2-pm": c(P[3]),
-      "3-am": c(P[4] + "\n" + P[5]), "3-pm": c(P[3]), "4-am": c(P[1] + "\n" + P[2]),
-      "4-pm": c(P[3]), "5-am": c(P[1] + "\n" + P[2]), "5-pm": c(P[3]),
-    }, sf("อุทัย")),
-    mk("อำนวย", ROW_COLORS[2], {
-      "1-am": c(P[3]), "1-pm": c(P[1] + "\n" + P[2]), "2-am": c(P[3]), "2-pm": c(P[1] + "\n" + P[2]),
-      "3-am": c(P[0]), "3-pm": c(P[0]), "4-am": c(P[1] + "\n" + P[2]), "4-pm": c(P[3]),
-      "5-am": c(P[0]), "5-pm": c(P[0]),
-    }, sf("อำนวย")),
-    mk("ชุลีมา", ROW_COLORS[3], {
-      "1-am": c(P[6] + "\n" + P[5]), "1-pm": c(P[6] + "\n" + P[5]), "2-am": c(P[0]), "2-pm": c(P[0]),
-      "3-am": c(P[1] + "\n" + P[2]), "3-pm": c(P[1] + "\n" + P[2]), "4-am": c(P[0]), "4-pm": c(P[0]),
-      "5-am": c(P[3]), "5-pm": c(P[1] + "\n" + P[2]),
-    }, sf("ชุลีมา")),
-    mk("สมานชัย", ROW_COLORS[4], {
-      "1-am": c(P[1] + "\n" + P[2]), "1-pm": c(P[3]), "2-am": c(P[7] + " " + P[5]),
-      "3-am": c(P[3]), "3-pm": c(P[3]), "4-am": c(P[7]), "5-am": c(P[7]),
-    }, sf("สมานชัย")),
-    mk("เวรรวม (นพท.)", ROW_COLORS[5], {
-      "1-am": c("กิลลิตา"), "1-pm": c("กิลลิตา"), "2-am": c("มาชิเมาะ"), "2-pm": c("มาชิเมาะ"),
-      "3-am": c("ลูซีนี"), "4-am": c("การิกา"), "4-pm": c("การิกา"), "5-am": c("รัชพล"), "5-pm": c("รัชพล"),
-    }),
-  ];
+  const rows: ClinicRow[] = db.staff.map((s, i) => ({
+    id: uid(), label: s.firstName, color: s.color || ROW_COLORS[i % ROW_COLORS.length], staffId: s.id, cells: {},
+  }));
+  rows.push({ id: uid(), label: "เวรรวม (นพท.)", color: ROW_COLORS[5], cells: {} });
   return { id, rows, updatedAt: nowISO() };
 }
 
@@ -113,6 +88,22 @@ export default function ClinicDuty({ db, update, session }: Props) {
         { action: "สร้างตารางเวรถ่ายภาพเริ่มต้น", entity: "clinic", summary: "เดือนปัจจุบัน" });
     }
   }, [months.length]);
+    useEffect(() => {
+    const ms = db.clinic ?? [];
+    let changed = false;
+    const next = ms.map(m => ({
+      ...m,
+      rows: m.rows.map(r => {
+        const s = r.staffId ? db.staff.find(x => x.id === r.staffId) : db.staff.find(x => x.firstName === r.label);
+        if (s && (r.label !== s.firstName || r.staffId !== s.id || (s.color && r.color !== s.color))) {
+          changed = true;
+          return { ...r, label: s.firstName, staffId: s.id, color: s.color || r.color };
+        }
+        return r;
+      }),
+    }));
+    if (changed) update(d => ({ ...d, clinic: next }), { action: "ซิงค์ชื่อแถวเวรจากทะเบียน", entity: "clinic", summary: "อัตโนมัติ" });
+  }, [db.staff, db.clinic]);
 
   function mutate(fn: (ms: ClinicMonth[]) => ClinicMonth[], audit: any) {
     setUndoStack(s => [...s.slice(-9), clone(months)]);
@@ -222,6 +213,20 @@ export default function ClinicDuty({ db, update, session }: Props) {
     mutate(ms => ms.map(m => m.id !== cur ? m : { ...m, rows: m.rows.filter(r => r.id !== id) }),
       { action: "ลบแถวเวร", entity: "clinic", summary: rowOf(id)?.label ?? id });
   }
+    function syncRowsFromStaff() {
+    if (!month) return;
+    if (!confirm("สร้างแถวเวรจากทะเบียนสมาชิกหน่วยทั้งหมด?\n• เวรเดิมของคนที่ชื่อ/รหัสตรงกันจะถูกย้ายมา\n• แถวกำหนดเองเช่น เวรรวม (นพท.) คงอยู่\n• แถวชื่อเก่าที่ไม่ตรงทะเบียนใครจะถูกลบ")) return;
+    mutate(ms => ms.map(m => {
+      if (m.id !== cur) return m;
+      const old = m.rows;
+      const staffRows: ClinicRow[] = db.staff.map((s, i) => {
+        const prev = old.find(r => r.staffId === s.id) ?? old.find(r => r.label === s.firstName);
+        return { id: prev?.id ?? uid(), label: s.firstName, color: s.color || ROW_COLORS[i % ROW_COLORS.length], staffId: s.id, cells: prev?.cells ?? {} };
+      });
+      const custom = old.filter(r => !r.staffId && !db.staff.some(s => s.firstName === r.label) && /เวรรวม|\(/.test(r.label));
+      return { ...m, rows: [...staffRows, ...custom], updatedAt: nowISO() };
+    }), { action: "ซิงค์แถวเวรจากทะเบียน", entity: "clinic", summary: monthLabel(cur) });
+  }
   function setPresets(next: string[]) {
     update(d => ({ ...d, clinicPresets: next }), { action: "แก้ไขรายชื่อคลินิก/งาน", entity: "clinic", summary: `${next.length} รายการ` });
   }
@@ -280,6 +285,7 @@ export default function ClinicDuty({ db, update, session }: Props) {
           {editable && <button className="btn" disabled={!undoStack.length} onClick={undo}>↩ เลิกทำล่าสุด</button>}
           <button className="btn" onClick={() => window.print()}>🖨 พิมพ์ตาราง</button>
           {editable && <button className="btn" onClick={() => setShowRows(s => !s)}>👥 แถว/สี</button>}
+          {editable && <button className="btn" onClick={syncRowsFromStaff}>🔄 ซิงค์ชื่อจากทะเบียน</button>}
           {editable && <button className="btn" onClick={() => setShowPresets(s => !s)}>🏥 รายชื่อคลินิก/งาน</button>}
           {month && editable && <button className="btn danger" onClick={deleteMonth}>ลบเดือนนี้</button>}
         </div>
