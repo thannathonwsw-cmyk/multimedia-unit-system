@@ -1,4 +1,5 @@
 import PortalAdmin from "./pages/PortalAdmin";
+import ClinicDuty from "./pages/ClinicDuty";
 import logoUrl from "./assets/logo.png";
 import { bridgeEnabled } from "./lib/bridge";
 import React, { useEffect, useRef, useState } from "react";
@@ -25,6 +26,7 @@ const PAGE_META: Record<string, { icon: string; title: string; desc: string }> =
   worklogs: { icon: "🗂️", title: "งานย้อนหลัง", desc: "บันทึกผลงานการผลิตสื่อที่ผ่านมาทั้งหมด" },
   assets: { icon: "🎒", title: "ยืม-คืนอุปกรณ์", desc: "คลังครุภัณฑ์ พร้อมวงจรยืนยันการยืมและรับคืน" },
   portfolio: { icon: "🎬", title: "คลังผลงาน", desc: "แกลเลอรีผลงานวิดีโอและสื่อเผยแพร่ของหน่วย" },
+    clinic: { icon: "📷", title: "งานถ่ายภาพคลินิก", desc: "ตารางเวรถ่ายภาพรายเดือน สลับ/งดเวร และปฏิทินรายคน" },
   users: { icon: "👥", title: "ผู้ใช้งานและทะเบียน", desc: "บัญชีผู้ใช้ ทะเบียนผู้ปฏิบัติงาน และสีประจำตัว" },
   audit: { icon: "🕘", title: "ประวัติการแก้ไข", desc: "ร่องรอยทุกการเปลี่ยนแปลงในระบบเพื่อตรวจสอบย้อนหลัง" },
   portaladmin: { icon: "🌐", title: "จัดการหน้าเว็บสาธารณะ", desc: "เนื้อหา ภาพกิจกรรม และรายการบริการที่ผู้เยี่ยมชมเห็น" },
@@ -226,6 +228,7 @@ export default function App() {
             <button title="งานย้อนหลัง" className={tab === "worklogs" ? "on" : ""} onClick={() => go("worklogs")}><span className="tab-ico">🗂️</span><span className="side-label">งานย้อนหลัง</span></button>
             <button title="ยืม-คืนอุปกรณ์" className={tab === "assets" ? "on" : ""} onClick={() => go("assets")}><span className="tab-ico">🎒</span><span className="side-label">ยืม-คืนอุปกรณ์</span></button>
             <button title="คลังผลงาน" className={tab === "portfolio" ? "on" : ""} onClick={() => go("portfolio")}><span className="tab-ico">🎬</span><span className="side-label">คลังผลงาน</span></button>
+                        <button title="งานถ่ายภาพคลินิก" className={tab === "clinic" ? "on" : ""} onClick={() => go("clinic")}><span className="tab-ico">📷</span><span className="side-label">งานถ่ายภาพคลินิก</span></button>
             {isAdmin && <button title="ผู้ใช้งาน" className={tab === "users" ? "on" : ""} onClick={() => go("users")}><span className="tab-ico">👥</span><span className="side-label">ผู้ใช้งาน</span></button>}
             {isAdmin && <button title="ประวัติการแก้ไข" className={tab === "audit" ? "on" : ""} onClick={() => go("audit")}><span className="tab-ico">🕘</span><span className="side-label">ประวัติการแก้ไข</span></button>}
             {isAdmin && <button title="จัดการหน้าเว็บ" className={tab === "portaladmin" ? "on" : ""} onClick={() => go("portaladmin")}><span className="tab-ico">🌐</span><span className="side-label">จัดการหน้าเว็บ</span></button>}
@@ -290,6 +293,7 @@ export default function App() {
         {tab === "worklogs" && <WorkLogs db={db} update={update} session={session} />}
         {tab === "assets" && <Assets db={db} update={update} session={session} />}
         {tab === "portfolio" && <Portfolio db={db} update={update} session={session} />}
+                {tab === "clinic" && <ClinicDuty db={db} update={update} session={session} />}
         {tab === "users" && isAdmin && <Users db={db} update={update} session={session} />}
         {tab === "audit" && isAdmin && <Audit db={db} />}
         {tab === "settings" && (

@@ -9,15 +9,8 @@
 - 🔐 Login + RBAC (admin/user) + Audit Log
 - ☁️ Sync กับ Filen Cloud (E2EE)
 
-## พัฒนา
-npm install
-npm run dev
-
-## Deploy GitHub Pages
-1. push ขึ้น repo สาธารณะ
-2. Settings > Pages > Source: GitHub Actions
-3. เปิด URL ที่ได้
-4. สร้างแอดมินคนแรก หรือเชื่อม Filen ดึงข้อมูลเดิม
+## พัฒนาโดย
+หน่วยพัฒนาสื่อมัลติมีเดีย สังกัดงานสื่อสารองค์กร คณะทันตแพทยศาสตร์ มหาวิทยาลัยสงขลานครินทร์
 
 ## เทคโนโลยี
 - React 18 + TypeScript + Vite

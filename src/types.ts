@@ -42,15 +42,18 @@ export type AuditRow = {
 export type DB = {
   version: 1;
   requests: Row[]; worklogs: Row[]; assets: Row[]; portfolio: Row[];
-  users: User[]; staff: Staff[]; audit: AuditRow[]; inquiries: Inquiry[];
+  users: User[]; staff: Staff[]; audit: AuditRow[];   inquiries: Inquiry[];
+  clinic: ClinicMonth[];
+  clinicPresets: string[];
   portal: PortalCfg;
   meta: { lastSavedAt?: string; lastSyncAt?: string };
 };
 
 export const emptyDB = (): DB => ({
   version: 1, requests: [], worklogs: [], assets: [], portfolio: [],
-  users: [], staff: [], audit: [], meta: {}, inquiries: [],
-  portal: defaultPortal(),
+  users: [], staff: [], audit: [], meta: {},   inquiries: [],
+  clinic: [],
+  clinicPresets: [...DEFAULT_CLINIC_PRESETS], portal: defaultPortal(),
 });
 
 export const uid = (): string =>
@@ -65,7 +68,21 @@ export const WORK_TYPES = ["ถ่ายภาพ", "ถ่ายวิดีโ
 export const WORK_CATEGORIES = ["ถ่ายทำ", "ตัดต่อ", "โมชันกราฟิก", "บันทึกเสียง", "ออกแบบกราฟิก", "ประชุม/ประสานงาน", "จัดเตรียมอุปกรณ์", "ส่งมอบงาน", "อื่น ๆ"];
 export const PORTFOLIO_CATEGORIES = ["ประชาสัมพันธ์", "อบรม/สอน", "พิธีการ", "แนะนำหน่วยงาน", "สัมภาษณ์", "โมชันกราฟิก", "อื่น ๆ"];
 
+export interface ClinicCell { text: string; cancelled?: boolean; note?: string; cover?: string }
+export interface ClinicRow { id: string; label: string; color: string; staffId?: string; cells: Record<string, ClinicCell> }
+export interface ClinicMonth { id: string; label?: string; rows: ClinicRow[]; updatedAt?: string }
+export const DEFAULT_CLINIC_PRESETS = [
+  "OR",
+  "คลินิกสตอรี่ในเนอร์",
+  "FU, ศัลย์ SC",
+  "ค.บัณฑิต อ.3, OM, บริการ, ผู้สูงอายุ, ขั้นเชื้อ, ลิกทัน, CCDD, ค.บัณฑิตชั้น 2, เด็ก",
+  "ดูแลให้บริการงานโสตทัศนูปกรณ์ ห้องประชุม/ห้องบรรยาย 17 ห้อง",
+  "แทนเวรเที่ยวในเนอร์",
+  "Backup Data Clinic / VDO การเรียนการสอน",
+  "สิ่งพิมพ์",
+];
 export interface PortalSlide { id: string; title: string; tag: string; date: string; image: string }
+export interface ClinicShift { id: string; date: string; slot: "am" | "pm"; person: string; note?: string; cancelled?: boolean }
 export interface PortalEvent { id: string; title: string; date: string; endDate?: string; kind: "holiday" | "unit" | "other" }
 export interface PortalSlide { id: string; title: string; tag: string; date: string; image: string }
 export interface PortalEvent { id: string; title: string; date: string; endDate?: string; kind: "holiday" | "unit" | "other" }

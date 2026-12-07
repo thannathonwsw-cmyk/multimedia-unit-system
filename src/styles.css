@@ -535,3 +535,47 @@ main.shell-main .card .row { flex-wrap: wrap; }
   .seg-row { grid-template-columns: 1fr 1fr; }
   .seg-row > button { grid-column: 1 / -1; }
 }
+
+/* ===== ตารางเวรถ่ายภาพคลินิก ===== */
+.clinic-table { width: 100%; border-collapse: collapse; font-size: .78em; min-width: 980px; }
+.clinic-table th, .clinic-table td { border: 1px solid var(--edge); padding: 6px 8px; vertical-align: top; }
+.clinic-table thead th { background: var(--glass-input); text-align: center; font-weight: 600; }
+.clinic-name-head { min-width: 96px; }
+.clinic-title span { display: block; background: #ffd966; color: #14213d; font-weight: 700; padding: 4px 8px; border-radius: 6px; margin-top: 4px; print-color-adjust: exact; -webkit-print-color-adjust: exact; }
+.clinic-rowlabel { font-weight: 700; text-align: center; min-width: 96px; print-color-adjust: exact; -webkit-print-color-adjust: exact; }
+.clinic-slot { font-size: .9em; color: var(--muted); }
+.clinic-cell { cursor: pointer; min-width: 118px; max-width: 190px; white-space: pre-line; transition: background .15s var(--ease); }
+.clinic-cell:hover { background: color-mix(in srgb, var(--accent) 10%, transparent); }
+.clinic-cell.off { background: color-mix(in srgb, var(--red) 8%, transparent); }
+.clinic-cell.pick { outline: 2px solid var(--accent); outline-offset: -2px; background: color-mix(in srgb, var(--accent) 16%, transparent); }
+.clinic-empty { color: var(--muted); opacity: .45; }
+.clinic-offbadge { color: var(--red); border-color: var(--red); margin-top: 4px; }
+.clinic-cover { font-size: .85em; color: var(--accent); margin-top: 2px; }
+.clinic-note { font-size: .8em; color: var(--muted); margin-top: 2px; }
+.clinic-cal { display: grid; grid-template-columns: repeat(7, 1fr); gap: 6px; }
+.clinic-day {
+  min-height: 92px; text-align: left; border: 1px solid var(--edge); border-radius: 12px;
+  background: var(--glass-input); box-shadow: inset 0 1px 0 var(--spec);
+  padding: 6px 8px; cursor: pointer; font-family: inherit; color: var(--text);
+  display: grid; gap: 4px; align-content: start; transition: border-color .15s var(--ease), transform .15s var(--ease);
+}
+.clinic-day:hover { border-color: var(--ring); transform: translateY(-2px); }
+.clinic-day.weekend { opacity: .5; cursor: default; }
+.clinic-day.weekend:hover { transform: none; border-color: var(--edge); }
+.clinic-day.today { outline: 2px solid var(--accent); outline-offset: 1px; }
+.clinic-day .slotline { font-size: .7em; line-height: 1.4; display: -webkit-box; -webkit-line-clamp: 2; line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+@media (max-width: 760px) {
+  .clinic-cal { grid-template-columns: repeat(2, 1fr); }
+  .clinic-day { min-height: 76px; }
+}
+@media print {
+  .side-nav, .mms-topbar, .page-head, .shell-foot, .no-print, .del-bar, .side-scrim { display: none !important; }
+  .app-shell, .app-shell.side-mini { padding: 0 !important; }
+  body { background: #fff !important; }
+  body::before { display: none !important; }
+  .card { box-shadow: none !important; border: 1px solid #999 !important; background: #fff !important; backdrop-filter: none !important; }
+  main.shell-main .card { overflow: visible !important; }
+  .clinic-table { min-width: 0 !important; font-size: 8.5px !important; }
+  .clinic-table th, .clinic-table td, .clinic-celltext, .clinic-note, .clinic-cover { color: #000 !important; border-color: #444 !important; }
+  .clinic-table thead th { background: #eee !important; }
+}
